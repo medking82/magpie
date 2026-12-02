@@ -236,6 +236,56 @@ func TestSkillCarriedBySourceNewerThere(t *testing.T) {
 	}
 }
 
+func TestSkillCarriedBySourceUpdatesExistingFromWholeBundle(t *testing.T) {
+	sandbox(t)
+	version := "one"
+	_, down := carrySource(t, &version)
+	ok(t)(InstallSkills("owner/repo", []string{"skills/pdf"}, []string{"claude"}))
+	oldBundle := mustJSON(t, must(Collect()))
+	version = "two"
+	ok(t)(UpdateSkill("pdf", false))
+	newBundle := must(Collect())
+	expected := carriedSkill(t, newBundle, "pdf")
+	newJSON := mustJSON(t, newBundle)
+
+	for _, scenario := range []string{"complete", "pending", "incomplete", "tampered"} {
+		t.Run(scenario, func(t *testing.T) {
+			sandbox(t)
+			down.Store(true)
+			if result := putJSON(t, oldBundle); len(result.Problems) != 0 {
+				t.Fatalf("installing the old bundle: %+v", result.Problems)
+			}
+			bundle := newJSON
+			switch scenario {
+			case "pending":
+				putJSON(t, leaveOut(t, bundle, "pdf", "forms.md"))
+				if !librarySkill(t, "pdf").Pending {
+					t.Fatal("the incomplete update should leave the old skill pending")
+				}
+			case "incomplete":
+				bundle = leaveOut(t, bundle, "pdf", "forms.md")
+			case "tampered":
+				var changed Bundle
+				if err := json.Unmarshal([]byte(bundle), &changed); err != nil {
+					t.Fatal(err)
+				}
+				carriedSkill(t, &changed, "pdf").Files["forms.md"] = []byte("unexpected bytes")
+				bundle = mustJSON(t, &changed)
+			}
+			result := putJSON(t, bundle)
+			installed := librarySkill(t, "pdf")
+			contents := read(t, filepath.Join(skillDir("pdf"), "forms.md"))
+			if scenario == "complete" || scenario == "pending" {
+				if len(result.Problems) != 0 || installed.Pending || installed.Hash != expected.Hash || contents != "forms two" {
+					t.Fatalf("verified bundle not installed: content %q, pending %v, problems %+v", contents, installed.Pending, result.Problems)
+				}
+			} else if len(result.Problems) != 1 || !installed.Pending || contents != "forms one" {
+				t.Fatalf("unverified bundle changed the old installation: content %q, pending %v, problems %+v", contents, installed.Pending, result.Problems)
+			}
+		})
+	}
+}
+
 // A bundle from a magpie before this carries no Fetch: the same files are
 // kept, and so is the hash of what was fetched, so the skill still goes as
 // its source from here.

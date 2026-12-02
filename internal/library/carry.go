@@ -679,6 +679,18 @@ func Put(b *Bundle) (*Result, error) {
 			if p != nil {
 				bySrc[s.Name] = p
 				if p.keep {
+					// An existing skill can use the complete, verified copy too.
+					// Otherwise keep the old files until the source can be fetched.
+					if p.fetch && len(s.Left) == 0 && len(s.Files) > 0 {
+						dir := filepath.Join(stage, s.Name)
+						if err := writeSkill(dir, s); err != nil {
+							return fmt.Errorf("skill %s: %w", s.Name, err)
+						}
+						p.whole(dir, s)
+						if !p.fetch {
+							continue
+						}
+					}
 					keep[s.Name] = true
 					continue
 				}
@@ -784,6 +796,10 @@ func Put(b *Bundle) (*Result, error) {
 			}
 			if err := os.Rename(filepath.Join(stage, s.Name), skillDir(s.Name)); err != nil {
 				return err
+			}
+			if p := bySrc[s.Name]; p != nil && p.keep && !p.fetch {
+				// This replaced the old copy using the complete bundle above.
+				carryInstalled(filepath.Join(aside, s.Name), skillDir(s.Name))
 			}
 		}
 		l.Skills = skills
