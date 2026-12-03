@@ -47,6 +47,8 @@ type ModelMove struct {
 }
 
 type Route struct {
+	// FormaRequestID is an opaque audit correlation key, independent of routing and affinity.
+	FormaRequestID string `json:"formaRequestId,omitempty"`
 	// CallerKey: the gateway key the request came with, by its id and the
 	// name it had then, never its secret: a key held to a budget, models
 	// or accounts is told the routes of its own requests alone
@@ -853,6 +855,7 @@ func (t *trace) changed() {
 // Every route of a request begins here, so a held key's own routes are
 // told it: one begun without (begin alone) is told to no held key.
 func (t *trace) beginFor(req *http.Request, r Route) *Route {
+	r.FormaRequestID = formaRequestID(req.Header)
 	r.CallerKey, r.CallerKeyName = callerKeyOf(req.Context())
 	r.Client, r.ClientName, r.ClientFwd = clientOf(req)
 	// a Codex turn another app ran (codexForHost) is Codex's, and the
@@ -864,6 +867,20 @@ func (t *trace) beginFor(req *http.Request, r Route) *Route {
 	rt := t.begin(r)
 	noteRoute(req.Context(), rt)
 	return rt
+}
+
+// formaRequestID accepts Forma's lowercase 128-bit audit ID and ignores malformed or repeated headers.
+func formaRequestID(h http.Header) string {
+	values := h.Values("X-Forma-Request-Id")
+	if len(values) != 1 || len(values[0]) != 32 {
+		return ""
+	}
+	for _, c := range values[0] {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return ""
+		}
+	}
+	return values[0]
 }
 
 // callerKeyOf is the gateway key ctx's request came with: its id and name.
