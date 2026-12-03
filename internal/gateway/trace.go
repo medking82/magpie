@@ -855,7 +855,7 @@ func (t *trace) changed() {
 // Every route of a request begins here, so a held key's own routes are
 // told it: one begun without (begin alone) is told to no held key.
 func (t *trace) beginFor(req *http.Request, r Route) *Route {
-	r.FormaRequestID = formaRequestID(req.Header)
+	r.FormaRequestID, _ = req.Context().Value(formaRequestIDKey{}).(string)
 	r.CallerKey, r.CallerKeyName = callerKeyOf(req.Context())
 	r.Client, r.ClientName, r.ClientFwd = clientOf(req)
 	// a Codex turn another app ran (codexForHost) is Codex's, and the
@@ -869,13 +869,41 @@ func (t *trace) beginFor(req *http.Request, r Route) *Route {
 	return rt
 }
 
-// formaRequestID accepts Forma's lowercase 128-bit audit ID and ignores malformed or repeated headers.
+const formaRequestIDHeader = "X-Forma-Request-Id"
+
+type formaRequestIDKey struct{}
+
+// keepFormaRequestID keeps the audit ID inside the gateway, including on
+// routes that forward client headers to another service.
+func keepFormaRequestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values(formaRequestIDHeader)) > 0 {
+			id := formaRequestID(r.Header)
+			r = r.Clone(context.WithValue(r.Context(), formaRequestIDKey{}, id))
+			r.Header.Del(formaRequestIDHeader)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// formaRequestID accepts Forma's lowercase 128-bit audit ID or UUID.
 func formaRequestID(h http.Header) string {
-	values := h.Values("X-Forma-Request-Id")
-	if len(values) != 1 || len(values[0]) != 32 {
+	values := h.Values(formaRequestIDHeader)
+	if len(values) != 1 {
 		return ""
 	}
-	for _, c := range values[0] {
+	size := len(values[0])
+	if size != 32 && size != 36 {
+		return ""
+	}
+	for i := 0; i < size; i++ {
+		c := values[0][i]
+		if size == 36 && (i == 8 || i == 13 || i == 18 || i == 23) {
+			if c != '-' {
+				return ""
+			}
+			continue
+		}
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return ""
 		}

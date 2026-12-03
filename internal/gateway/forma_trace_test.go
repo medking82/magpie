@@ -12,6 +12,7 @@ import (
 
 func TestFormaAuditIDIsRecordedWithoutBecomingSession(t *testing.T) {
 	fresh(t)
+	const uuid = "c86b9f4f-08bd-40f4-9391-eb50627abcde"
 	const id = "c86b9f4f08bd40f49391eb50627abcde"
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("X-Forma-Request-Id"); got != "" {
@@ -29,6 +30,7 @@ func TestFormaAuditIDIsRecordedWithoutBecomingSession(t *testing.T) {
 		want   string
 	}{
 		{"valid", []string{id}, id},
+		{"uuid", []string{uuid}, uuid},
 		{"invalid", []string{"prompt text"}, ""},
 		{"duplicate", []string{id, id}, ""},
 		{"absent", nil, ""},
