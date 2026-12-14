@@ -272,6 +272,18 @@ func pluginLoginQuota(ctx context.Context, l Login) SubscriptionQuota {
 	}
 	// a wallet's spend counted, for a cap to hold it (#5770)
 	q = namedModelWindows(quotaOfPlugin(q, u), pp.Models)
+	if pp.ID == agyCLIID {
+		if u.Stale && q.Error == "" {
+			q.Error = "agy is still reading; returned a previous report"
+		}
+		if at, err := time.Parse(time.RFC3339Nano, u.ObservedAt); err == nil {
+			q.ReadAt = &at
+			if q.Error == "" && !u.Stale && u.SignIn != "expired" && strings.EqualFold(q.User, l.User) && u.ObservedAccount == agyAccountDigest(l.User) {
+				q.agyObservedAt = &at
+				q.agyObservedBuild = u.ObservedBuild
+			}
+		}
+	}
 	q = scopePluginWindows(pp.ID, q)
 	return withWalletSpend(q, l.User, time.Now())
 }

@@ -1780,6 +1780,50 @@ function servers(mod) {
   return out
 }
 
+// Bind a personal card to the code its host actually loaded. A still-running
+// host cannot publish a card for an installation replaced by an update.
+const agyBuilds = new Map()
+function agyBuild(target) {
+  try {
+    let files = [target]
+    if (fs.statSync(target).isDirectory()) {
+      const entries = fs.readdirSync(target, { withFileTypes: true })
+      if (entries.some(entry => !entry.isFile())) return '' // unverified package layout
+      files = entries.map(entry => entry.name).sort().map(name => path.join(target, name))
+    }
+    const hash = createHash('sha256')
+    for (const file of files) hash.update(path.basename(file) + '\0').update(createHash('sha256').update(fs.readFileSync(file)).digest())
+    return hash.digest('hex')
+  } catch { return '' }
+}
+
+// The paired native read adapter is loaded in memory for the exact released
+// reader. Reinstalling the same package cannot erase it. Other readers run
+// their own code and must provide the complete observation protocol.
+function adaptAgyReader(target) {
+  const reader = path.resolve(target, 'usage.mjs')
+  Bun.plugin({ name: 'agy-personal-card', setup(builder) {
+    const filter = new RegExp('^' + RegExp.escape(reader) + '$')
+    builder.onLoad({ filter }, () => {
+      const source = fs.readFileSync(reader, 'utf8')
+      if (createHash('sha256').update(source).digest('hex') !== 'b2210cc05ad6fd80e473b9bcfcd42b3f11ed0f13f9f7543591045a76ed06df94') return { contents: source, loader: 'js' }
+      const contents = source.replace('signIn = () => storedSignIn()', 'signIn = opts => storedSignIn(opts)')
+        .replace('...structuredClone(outcome.result), signIn:', '...structuredClone(outcome.result), observedAt: outcome.observedAt, observedAccount: outcome.observedAccount, stale: false, signIn:')
+        .replace('oneAtATime(() => fetchUsage(agy, { ...fetchOptions, printOnly, usageCmdOnly, renewDue })).then(result => ({ result }), error => ({ error }))', `oneAtATime(async () => {
+          const before = await Promise.resolve().then(() => signIn({ fresh: true })).catch(() => null)
+          const observedAt = new Date(now()).toISOString()
+          const result = await fetchUsage(agy, { ...fetchOptions, printOnly, usageCmdOnly, renewDue })
+          const after = await Promise.resolve().then(() => signIn({ fresh: true })).catch(() => null)
+          const observedAccount = before?.state === 'present' && after?.state === 'present' && before.who && before.who === after.who ? before.who : ''
+          return { result, observedAt, observedAccount }
+        }).catch(error => ({ error }))`)
+        .replace('...structuredClone(kept.reply), signIn:', '...structuredClone(kept.reply), stale: true, signIn:')
+        .replace('...structuredClone(before.reply), signIn:', '...structuredClone(before.reply), stale: true, signIn:')
+      return { contents, loader: 'js' }
+    })
+  } })
+}
+
 async function loadPlugins(list) {
   const input = {
     client: makeClient(),
@@ -1830,6 +1874,9 @@ async function loadPlugins(list) {
   // stuck holds up none of the others; what they add is kept in the
   // list's order all the same, as a later plugin's hooks win
   const one = async (p, isPi) => {
+    const nativeAgy = path.basename(p.target) === 'opencode-agy-cli-auth'
+    const generation = nativeAgy || fs.statSync(p.target).isFile() ? agyBuild(p.target) : ''
+    if (nativeAgy) adaptAgyReader(p.target)
     let gateway
     if (p.gateway) {
       gateway = await import(pathToFileURL(p.gateway).href)
@@ -1848,6 +1895,7 @@ async function loadPlugins(list) {
     if (fns.length === 0 && !gateway) throw new Error("exports no OpenCode plugin function")
     const got = []
     for (const fn of fns) got.push({ spec: p.spec, target: p.target, hooks: (await fn(input, p.options)) ?? {} })
+    if (generation && got.some(h => h.hooks.auth?.provider === 'agy-cli') && agyBuild(p.target) === generation) agyBuilds.set(p.spec, generation)
     return { got, gateway }
   }
   const results = await Promise.all(list.map((p) => {
@@ -4184,6 +4232,10 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
     balance: text(u.balance),
     error: text(u.error),
     user: text(u.user),
+    observedBuild: provider === 'agy-cli' && u.stale === false ? agyBuilds.get(auths().get(provider)?.spec) : undefined,
+    observedAt: when(u.observedAt),
+    observedAccount: text(u.observedAccount),
+    stale: u.stale === true,
     signIn: ["expired", "kept", "renewed"].includes(u.signIn) ? u.signIn : "",
     resets:
       u.resets && typeof u.resets === "object"
@@ -4197,7 +4249,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
         : null,
     windows: (Array.isArray(u.windows) ? u.windows : []).map((w) => ({
       name: text(w?.name),
-      used: w?.used == null ? null : Math.max(0, num(w?.used)), // past 100 when overspent; null: not said
+      used: provider === "agy-cli" && (typeof w?.used !== "number" || !Number.isFinite(w.used) || w.used < 0 || w.used > 100)
+        ? null : w?.used == null ? null : Math.max(0, num(w?.used)), // past 100 when overspent; null: not said
       resetsAt: when(w?.resetsAt),
       resetSecs: Math.max(0, Math.round(num(w?.resetSecs))),
       display: text(w?.display),

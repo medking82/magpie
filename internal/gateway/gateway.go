@@ -5081,6 +5081,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		}
 		var nearUsed, nearAhead float64
 		var near bool
+		agyCareful := c.p.CapCareful && carefulAgyGemini(c.p.Account, c.model)
 		if nearPlanned != nil {
 			nearPlanned()
 		}
@@ -5101,7 +5102,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 			s.nearCap.check.Lock()
 			nearUsed, nearAhead, near = s.nearCapOf(c, time.Now())
-			if !near {
+			if !near && !agyCareful {
 				onWay = s.lanes.plan(c.who())
 			}
 			s.nearCap.check.Unlock()
@@ -5117,11 +5118,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// sessions' turns planned at 88.5% of a 90% cap, checked once a
 		// reading said 90%, both went, to 93%)
 		var atCap *capHold
-		gate := near && aff.Why != "strict" && (len(cands) > 1 || userCapped(c))
+		// AGY's personal reserve is also checked at dispatch, even far from
+		// the cap or on strict affinity. Serialize through the existing lane.
+		gate := agyCareful || near && aff.Why != "strict" && (len(cands) > 1 || userCapped(c))
 		if gate {
 			atCap = capHeld(c.p, c.p, c.model, time.Now())
 		}
-		if gate && (atCap == nil || !c.letPast) {
+		if gate && (agyCareful || atCap == nil || !c.letPast) {
 			// within nearCapPoints of its usage cap, the account takes one
 			// turn at a time (dyzdyz010 on Discord): busy, the turn goes to
 			// the next one first, this one kept behind them, else waits for

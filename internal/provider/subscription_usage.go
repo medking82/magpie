@@ -325,6 +325,9 @@ type SubscriptionQuota struct {
 	// minute's, or a Claude account's until Claude Code tells it again)
 	// can hand back long after; nil when not known.
 	ReadAt *time.Time `json:"readAt,omitempty"`
+	// agyObservedAt is set only from a completed, non-fallback AGY report.
+	agyObservedAt    *time.Time
+	agyObservedBuild string
 	// Resets are the rate-limit resets a Codex account holds, nil when it
 	// holds none (codex_resets.go).
 	Resets *ResetCredits `json:"resets,omitempty"`

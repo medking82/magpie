@@ -1159,6 +1159,19 @@ func capHeld(p, acct provider.Provider, model string, now time.Time) *capHold {
 		// 100%, as nothing says the backend answers it there
 		caps = provider.WindowCaps{Credits: caps.Credits}
 	}
+	if p.CapCareful && carefulAgyGemini(a, model) {
+		// Never allow an unconfigured alternative account or a bypassed cap
+		// to spend the personal AGY reserve.
+		caps = provider.HoldCaps(capsSet(p), a.Agent, a.User)
+		al, why := carefulAgyCard(a, model, caps, now)
+		if why != "" {
+			return &capHold{cap: capShare(caps), unread: why}
+		}
+		if h := al.CapHeld(model, caps, now); h != nil {
+			return &capHold{cap: h.Cap, used: h.Used, back: h.Back}
+		}
+		return nil
+	}
 	if !caps.Holds() {
 		return nil
 	}

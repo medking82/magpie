@@ -90,6 +90,9 @@ export const FakePlugin = async ({ client, magpie }) => ({
     if (process.env.FAKE_CHAT_ONLY) {
       cfg.provider[ID].models = { "fake-1": { name: "Fake One", limit: { context: 1000, output: 100 } } }
     }
+    if (process.env.FAKE_AGY_CARD_TEST === "1") {
+      cfg.provider[ID].models["gemini-4-hydrogen"] = { name: "Fixture Hydrogen", limit: { context: 2000, output: 200 } }
+    }
     // $FAKE_SPLIT: a provider declared as WorkBuddy's plugin declares it,
     // its chat at <root>/v2 and its Claude model on Messages at <root>/v1,
     // the loader giving no base (each model's own URL says where it goes)

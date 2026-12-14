@@ -204,7 +204,12 @@ func agyAutoReading(ctx context.Context, pp plugin.Provider, on Login) Subscript
 	if pluginJudges {
 		rctx = agyAutoReadCtx(ctx) // printOnly and usageCmdOnly, not asked
 	}
+	finish, err := beginAgyRouteCard(on.User)
+	if err != nil {
+		return agyAutoFailed(kept, failed, hasFailed, tried)
+	}
 	q := readNow(namedFor(on, pluginLoginQuota(rctx, on)))
+	finish(q)
 	if q.notRead {
 		agyAuto.Lock()
 		if agyAuto.tried == nil {

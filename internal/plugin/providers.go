@@ -1942,15 +1942,19 @@ func Restore(ctx context.Context, provider, key string, auth map[string]any) err
 // Usage is how much of its allowance one account has used, as the
 // plugin's auth.usage tells it (host.js has the shape).
 type Usage struct {
-	Plan    string        `json:"plan"`
-	Until   string        `json:"until"` // RFC 3339, "" when not told
-	Renew   string        `json:"renew"`
-	Balance string        `json:"balance"`
-	Error   string        `json:"error"`
-	User    string        `json:"user"`
-	SignIn  string        `json:"signIn"` // "expired", "kept", "renewed" or ""
-	Windows []UsageWindow `json:"windows"`
-	Resets  *UsageResets  `json:"resets"`
+	Plan            string        `json:"plan"`
+	Until           string        `json:"until"` // RFC 3339, "" when not told
+	Renew           string        `json:"renew"`
+	Balance         string        `json:"balance"`
+	Error           string        `json:"error"`
+	User            string        `json:"user"`
+	SignIn          string        `json:"signIn"` // "expired", "kept", "renewed" or ""
+	ObservedBuild   string        `json:"observedBuild"`
+	ObservedAt      string        `json:"observedAt"`      // start of successful vendor read, never receipt time
+	ObservedAccount string        `json:"observedAccount"` // verified account digest at the read
+	Stale           bool          `json:"stale"`
+	Windows         []UsageWindow `json:"windows"`
+	Resets          *UsageResets  `json:"resets"`
 	// Actions are the buttons the account's card shows, which the plugin
 	// runs on the user's click (AccountAction); none when it has no
 	// auth.action

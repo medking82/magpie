@@ -33,9 +33,38 @@ const (
 
 // usageRead and readUsageNow are provider's, stood in for by tests.
 var (
-	usageRead    = provider.UsageRead
-	readUsageNow = provider.ReadUsageNow
+	usageRead              = provider.UsageRead
+	readUsageNow           = provider.ReadUsageNow
+	agyGeminiCardAllowance = provider.AgyGeminiCardAllowance
 )
+
+func carefulAgyGemini(a *provider.Account, model string) bool {
+	if a == nil || a.UsageAgent() != "plugin:agy-cli" {
+		return false
+	}
+	model = strings.TrimPrefix(strings.ToLower(model), "agy-cli/")
+	return strings.HasPrefix(model, "gemini-")
+}
+
+// Agy's pool windows are display-only in the generic routing cache. For
+// a careful Gemini request require both windows of its own personal card,
+// and use the user's current caps rather than a plugin's hard-coded share.
+func carefulAgyCard(a *provider.Account, model string, caps provider.WindowCaps, now time.Time) (provider.Allowance, string) {
+	for _, name := range []string{"Gemini · 5 hours", "Gemini · 7 days"} {
+		share, _ := caps.Of(name)
+		if share < provider.MinCap || share > provider.MaxCap {
+			return nil, "both AGY Gemini windows must have usage caps"
+		}
+	}
+	al, at, err := agyGeminiCardAllowance(a.User, now)
+	if err != nil {
+		return nil, err.Error()
+	}
+	if at.IsZero() || at.After(now) || now.Sub(at) > carefulOld || now.Sub(at) > carefulFresh && al.NearCap(model, caps, carefulNear, now) {
+		return nil, "AGY personal card too old; refresh it in Usage"
+	}
+	return al, ""
+}
 
 // carefulDoubt says why the account of a careful provider, capped by caps,
 // can't be sent model at now on what is known of its usage: never read
@@ -83,8 +112,8 @@ func readCareful(ctx context.Context, ps []provider.Provider, models []string) {
 		}
 		for _, acct := range append([]provider.Provider{p}, p.AlsoOn()...) {
 			a := acct.Account
-			if a == nil {
-				continue
+			if a == nil || carefulAgyGemini(a, models[i]) {
+				continue // AGY uses its personal card; never trigger an extra vendor read
 			}
 			caps := provider.HoldCaps(p, a.Agent, a.User)
 			if !caps.Holds() {

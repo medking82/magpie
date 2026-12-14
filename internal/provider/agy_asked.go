@@ -219,6 +219,11 @@ func agyCardFetches(ctx context.Context, via func(string) context.Context, hidde
 // agy's account unknown, reads nothing and says why.
 func agyAskedCard(ctx context.Context, pp plugin.Provider, ls []Login, user string) (SubscriptionQuota, string) {
 	refused := func(l Login, err string) (SubscriptionQuota, string) {
+		if l.User != "" {
+			if finish, lockErr := beginAgyRouteCard(l.User); lockErr == nil {
+				finish(SubscriptionQuota{})
+			}
+		}
 		q := keptAgyReading(l)
 		if q.AsOf == nil {
 			q.Error = err
@@ -248,10 +253,15 @@ func agyAskedCard(ctx context.Context, pp plugin.Provider, ls []Login, user stri
 	if agyPluginOld(pp) {
 		return refused(target, errAgyPluginOld)
 	}
+	finish, err := beginAgyRouteCard(target.User)
+	if err != nil {
+		return refused(target, err.Error())
+	}
 	forgetLoginReading(target)
 	agyAutoAsked(target.User, time.Now())
 	rctx := context.WithValue(ctx, agyAskedKey{}, true)
 	q := readNow(namedFor(target, agyReadLoginQuota(rctx, target)))
+	finish(q)
 	agyAskedRoom(pp, target.User, q)
 	return keepReading(rctx, q, target.User), target.User
 }

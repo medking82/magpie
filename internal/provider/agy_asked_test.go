@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -83,7 +84,14 @@ func agyAskedWorldHow(t *testing.T) (ctx context.Context, on, other string, read
 	t.Cleanup(func() { agyPluginVersion = old })
 	c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
-	abs, _ := filepath.Abs("../plugin/testdata/fake/index.js")
+	fixture, err := os.ReadFile("../plugin/testdata/fake/index.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	abs := filepath.Join(t.TempDir(), "index.js")
+	if err := os.WriteFile(abs, fixture, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := plugin.Add(c, abs); err != nil {
 		t.Fatal(err)
 	}

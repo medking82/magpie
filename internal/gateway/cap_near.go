@@ -162,6 +162,11 @@ func capWatched(c candidate) (provider.Allowance, provider.WindowCaps, bool) {
 	if a.Agent == "codex" && freeOnChatGPT(c.model, a.Plan) {
 		return nil, provider.WindowCaps{}, false // spends nothing a cap keeps (capHeld)
 	}
+	if c.p.CapCareful && carefulAgyGemini(a, c.model) {
+		caps = provider.HoldCaps(capsSet(c.p), a.Agent, a.User)
+		al, why := carefulAgyCard(a, c.model, caps, time.Now())
+		return al, caps, why == ""
+	}
 	if !caps.Holds() {
 		return nil, provider.WindowCaps{}, false
 	}
@@ -315,11 +320,17 @@ func userCapped(c candidate) bool {
 // says whether it read it well: the reading then has every turn come back
 // before it.
 func nearCapAgain(ctx context.Context, c candidate, used, ahead float64, waited bool, ended time.Time, unread bool) bool {
+	a := c.p.Account
+	if c.p.CapCareful && carefulAgyGemini(a, c.model) {
+		// A card begun after the last turn includes its spend. Routing
+		// does not start another Antigravity quota read here.
+		_, at, err := agyGeminiCardAllowance(a.User, time.Now())
+		return err == nil && !ended.IsZero() && at.After(ended)
+	}
 	now, ok := nearCapOf(c, time.Now(), nearCapPoints+ahead)
 	if !ok {
 		return false // renewed
 	}
-	a := c.p.Account
 	at, _, read := usageRead(a.UsageAgent(), a.User)
 	spent := !ended.IsZero() && (!read || ended.After(at))
 	if !spent && !unread && !(waited && now == used) {
