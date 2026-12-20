@@ -384,7 +384,7 @@ gui_packages() {
 # manager, saying first what and why, when someone is at the terminal to
 # answer sudo's password (or the script runs as root). curl | sh gives the
 # script the pipe for stdin, so the terminal is /dev/tty, and every command
-# Fails, and a new install falls back to the terminal build,
+# here reads it. Fails, and a new install falls back to the terminal build,
 # with no terminal, no sudo, a package manager we don't run, or a failed
 # install. MAGPIE_TTY: another terminal, for the installer's tests.
 install_gui_libs() {
