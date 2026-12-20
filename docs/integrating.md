@@ -108,7 +108,7 @@ them, so turning magpie off is picking another provider.
 
 ## 2. A row on the Agents page
 
-The agents magpie lists (Claude Code, Codex, OpenCode, dsh, Alma, Cindy…)
+The agents magpie lists (Claude Code, Codex, OpenCode, dsh, Cindy…)
 are adapters in [`internal/agent`](../internal/agent), one file each,
 listed in [`agents.go`](../internal/agent/agents.go). A row gets your
 app's name and icon, shows when your app is installed, lets the user pick
@@ -140,8 +140,6 @@ app offers decides its shape:
   the row then asks the user to confirm in your app without claiming an
   import status. magpie writes nothing of yours. This suits an app that keeps
   its providers in a database or encrypted.
-- **Your app has a local API while it runs** (Alma, at `localhost:23001`):
-  magpie adds itself as a provider and sets the default model through it.
 
 A pull request needs: the adapter and its registration, `UA` (what your
 User-Agent begins with, lower-case) so Usage knows your calls, an icon in

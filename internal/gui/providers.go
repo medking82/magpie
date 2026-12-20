@@ -662,7 +662,7 @@ func agentModel(a *agent.Agent) string {
 }
 
 // agentUse is what an agent is on now: read once for the page, not again
-// for each provider (reading it may ask the agent itself, as Alma's does).
+// for each provider (reading it may ask the agent itself).
 type agentUse struct {
 	*agent.Agent
 	pid, model string

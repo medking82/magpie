@@ -1,6 +1,6 @@
 package provider
 
-// Providers another app has already set up — CC Switch, Alma, Claude Code's
+// Providers another app has already set up — CC Switch, Claude Code's
 // own settings, OpenCode's sign-ins — offered for the user to bring over: each source is read
 // (never written), every entry turned into the provider magpie would add,
 // and matched against what is already here, so the picker can say which are
@@ -31,7 +31,7 @@ import (
 
 // AppSource is one app magpie can import from, with what it holds.
 type AppSource struct {
-	ID    string      `json:"id"`   // cc-switch, alma
+	ID    string      `json:"id"`   // source id
 	Name  string      `json:"name"` // as the app calls itself
 	Path  string      `json:"path"` // the file read
 	Found bool        `json:"found"`
@@ -82,7 +82,6 @@ var appReaders = []struct {
 	read     func(path string) ([]AppImport, error)
 	asked    bool
 }{
-	{"alma", "Alma", almaPath, readAlma, false},
 	{"cc-switch", "CC Switch", ccSwitchPath, readCCSwitch, false},
 	{"claude-code", "Claude Code", claudeSettingsPath, readClaudeSettings, false},
 	{"codex", "Codex", codexConfigPath, readCodexConfig, false},
@@ -863,99 +862,6 @@ func parseTOML(s string) (map[string]string, map[string]map[string]string) {
 		cur[strings.Trim(strings.TrimSpace(k), `"`)] = v
 	}
 	return top, tables
-}
-
-// ---- Alma ------------------------------------------------------------------
-
-func almaPath() string {
-	dir, _ := os.UserConfigDir()
-	return filepath.Join(dir, "alma", "chat_threads.db")
-}
-
-// almaPresets are Alma's built-in provider types by the preset they are.
-var almaPresets = map[string]string{
-	"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "deepseek",
-	"openrouter": "openrouter", "moonshot": "moonshot", "xai": "xai", "mistral": "mistral",
-	"groq": "groq", "aihubmix": "aihubmix", "together": "together", "fireworks": "fireworks",
-	"siliconflow": "siliconflow", "ollama": "ollama", "lmstudio": "lmstudio", "opencode-go": "opencode-go",
-}
-
-// almaSignIns are Alma's types that are an app's own sign-in, not a key.
-var almaSignIns = map[string]bool{
-	"acp": true, "copilot": true, "claude-subscription": true, "codex-subscription": true,
-	"gemini-cli": true, "antigravity": true, "cursor": true,
-}
-
-func readAlma(path string) ([]AppImport, error) {
-	db, err := openReadOnly(path)
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close()
-	rows, err := db.Query(`SELECT id, name, type, api_key, models, COALESCE(base_url,''), enabled, COALESCE(api_format,''), COALESCE(is_response_api,0), COALESCE(custom_headers,'') FROM providers ORDER BY created_at`)
-	if err != nil {
-		return nil, errors.New("Alma's database: " + err.Error())
-	}
-	defer rows.Close()
-	var out []AppImport
-	for rows.Next() {
-		var id, name, typ, key, modelsJSON, base, format, headers string
-		var enabled, responses bool
-		if err := rows.Scan(&id, &name, &typ, &key, &modelsJSON, &base, &enabled, &format, &responses, &headers); err != nil {
-			continue
-		}
-		it := AppImport{Ref: id}
-		var models []string
-		json.Unmarshal([]byte(modelsJSON), &models)
-		var eps endpoints
-		skip := ""
-		switch {
-		case almaSignIns[typ]:
-			skip = "it is a sign-in, not a key; add the subscription in magpie"
-		case typ == "azure":
-			// the resource's endpoint (or only its name); one behind a
-			// gateway of the user's is kept as it is, asked as Azure's
-			if b, ok := AzureBase(base); ok {
-				eps.chat = b
-			} else if base != "" {
-				eps.chat = base
-			} else {
-				skip = "it has no Azure OpenAI endpoint"
-			}
-		case base == "" && Preset(almaPresets[typ]) != nil:
-			pr := Preset(almaPresets[typ])
-			eps = endpoints{pr.Chat, pr.Responses, pr.Anthropic, ""}
-		case format == "anthropic" || typ == "anthropic":
-			eps.anthropic = base
-		case format == "gemini" || typ == "google" && base != "":
-			// a relay that speaks Gemini's own protocol (#1346): its base
-			// is the provider's Gemini endpoint
-			eps.gemini = base
-		case responses || format == "openai-responses":
-			eps.responses = base
-		default:
-			eps.chat = base
-		}
-		if skip == "" {
-			it.Provider, skip = imported(name, key, eps, models)
-			if skip == "" && typ == "azure" {
-				it.Provider = asAzure(it.Provider)
-			}
-		}
-		if skip != "" {
-			it.Provider, it.Skip = Provider{Name: name}, skip
-		} else {
-			var hs map[string]string
-			if json.Unmarshal([]byte(headers), &hs) == nil {
-				it.Provider.Headers = hs
-			}
-			if !enabled {
-				it.Off = "turned off in Alma"
-			}
-		}
-		out = append(out, it)
-	}
-	return out, nil
 }
 
 // sqlitePath is a file's path as a SQLite URI wants it: slashed, and on

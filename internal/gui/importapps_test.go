@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -183,39 +182,6 @@ env_key = "UNSET_DISCOVERY_KEY"
 	write(codex, codexConfig)
 	check("Codex") // one unreadable source does not hide another
 
-	// A disabled Alma provider is also left unticked in manual import.
-	// Exercise the real SQLite reader, including enabling it and a mixed scan.
-	write(codex, "invalid configuration")
-	cfg, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	alma := filepath.Join(cfg, "alma", "chat_threads.db")
-	if err := os.MkdirAll(filepath.Dir(alma), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", alma)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	exec := func(query string) {
-		t.Helper()
-		if _, err := db.Exec(query); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec(`CREATE TABLE providers (id TEXT PRIMARY KEY, name TEXT, type TEXT, api_key TEXT, models TEXT, base_url TEXT, enabled INTEGER, created_at TEXT, api_format TEXT, is_response_api INTEGER, custom_headers TEXT)`)
-	exec(`INSERT INTO providers VALUES ('off','Alma Relay','custom','secret-alma','[]','https://alma.example/v1',0,'1','openai-chat',0,NULL)`)
-	check()
-	if it := manualItem("alma", "off"); it.Off != "turned off in Alma" || it.Status != "new" {
-		t.Fatal("expected a disabled Alma provider to remain available manually")
-	}
-	exec(`UPDATE providers SET enabled = 1 WHERE id = 'off'`)
-	check("Alma")
-	exec(`UPDATE providers SET enabled = 0 WHERE id = 'off'`)
-	write(codex, codexConfig)
-	check("Codex")
 }
 
 // OpenCode's auth.json holds every sign-in OpenCode has, so the Providers

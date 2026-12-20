@@ -239,7 +239,6 @@ func Found() []string {
 	add("droid", filepath.Join(FactoryDir(), "sessions"))
 	add("cursor", filepath.Join(CursorDir(), "chats"), filepath.Join(cursorDataDir(), "projects"), cursorEditorDB())
 	add("hermes", HermesDirs()...)
-	add("alma", almaDB())
 	add("minimax-code", minimaxSessions())
 	add("kimi", kimiSessions())
 	add("agy", filepath.Join(AgyDir(), "brain"))

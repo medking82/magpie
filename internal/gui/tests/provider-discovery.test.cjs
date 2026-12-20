@@ -19,10 +19,10 @@ async function fixture(t, engine, lang = "en", options = {}) {
   const state = () => ({ providers: [...(options.firstUse ? [] : [provider("existing", "Existing Relay")]), ...[...imported].map((id) => provider(id, id === "alpha" ? "Alpha Relay" : "Beta Relay"))],
     presets: [{ id: "openai", name: "OpenAI", kind: "vendor", icon: "openai", chat: "https://api.openai.example/v1" }], excluded: [], gateway: { running: true, window: true } });
   const sources = () => options.manualOnly ? [{
-    id: options.manualOnly === "off" ? "alma" : "codex",
-    name: options.manualOnly === "off" ? "Alma" : "Codex", path: "/fixture/config", found: true,
+    id: "codex",
+    name: "Codex", path: "/fixture/config", found: true,
     items: [{ ref: "manual", fingerprint: "manual-1", status: options.manualOnly === "collision" ? "taken" : "new",
-      off: options.manualOnly === "off" ? "turned off in Alma" : "", existing: options.manualOnly === "collision" ? "Existing Relay" : "",
+      off: options.manualOnly === "off" ? "turned off in Codex" : "", existing: options.manualOnly === "collision" ? "Existing Relay" : "",
       provider: { id: "manual", name: "Manual Relay", chat: "https://manual.example/v1", key: "sk-…1234", models: ["fixture-model"] } }],
   }] : [{ id: "codex", name: "Codex", path: "/fixture/.codex/config.toml", found: true, items: [
     ...["alpha", "beta"].map((ref) => ({ ref, fingerprint: `${ref}-${control.revisions[ref] || 1}`, from: "config.toml", status: imported.has(ref) ? "same" : "new",

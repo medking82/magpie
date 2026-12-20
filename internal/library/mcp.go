@@ -272,9 +272,6 @@ const (
 	// fmtCommandCode is Command Code's mcp.json: transport stdio or http,
 	// and enabled
 	fmtCommandCode
-	// fmtAlma is Alma's ~/.config/alma/mcp.json: a url is streamable HTTP
-	// (SSE when that fails) unless transport says sse, a command stdio
-	fmtAlma
 	// fmtZed is Zed's settings.json context_servers: command/args/env, or
 	// url/headers, which Zed speaks streamable HTTP to
 	fmtZed
@@ -688,12 +685,10 @@ func (f *mcpFile) encode(s *Server) ordered {
 		if s.about != "" {
 			add("description", s.about)
 		}
-	case fmtHermes, fmtAlma:
+	case fmtHermes:
 		// Hermes' own `hermes mcp add` writes url/headers or
 		// command/args/env; transport: sse is its only other transport
-		// (tools/mcp_tool.py). Alma's own add writes the same keys, and
-		// it reads transport "sse" alone, else tries streamable HTTP
-		// first (0.4.164's out/main/index.js connectRemoteServer)
+		// (tools/mcp_tool.py).
 		if s.Remote() {
 			add("url", s.URL)
 			optional("headers", s.Headers)
@@ -982,7 +977,7 @@ func (f *mcpFile) decode(name string, m map[string]any) (*Server, bool) {
 		case "streamable-http":
 			remote("http", str(m, "url"), headers)
 		}
-	case fmtHermes, fmtKimi, fmtDevin, fmtAlma:
+	case fmtHermes, fmtKimi, fmtDevin:
 		// each takes a url over a command when an entry has both
 		if u := str(m, "url"); u != "" {
 			t := "http"
@@ -1339,7 +1334,6 @@ var owned = map[mcpFormat][]string{
 	fmtDsh:      {"serverName", "transport", "url", "headers", "command", "args", "env"},
 	// timeout, enabled, tools, sampling, auth… are the user's
 	fmtHermes: {"transport", "url", "headers", "command", "args", "env"},
-	fmtAlma:   {"transport", "url", "headers", "command", "args", "env"},
 	fmtOmp:    {"type", "url", "headers", "command", "args", "env"},
 	fmtKimi:   {"transport", "type", "url", "headers", "command", "args", "env"},
 	fmtDevin:  {"transport", "type", "url", "headers", "command", "args", "env"},

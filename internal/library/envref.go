@@ -198,10 +198,7 @@ func (f *mcpFile) refsOf() envSyntax {
 	// Zed hands a command its env and a url its headers as written
 	// (zed-industries/zed 2c99f547: crates/context_server/src/transport/
 	// stdio_transport.rs command.envs, http.rs build_request).
-	// Alma
-	// 0.4.164 JSON.parses mcp.json and hands a command its env and a url
-	// its headers as written (out/main/index.js createStdioTransport,
-	// connectRemoteServer). Devin's docs name ${env:NAME} for OAuth
+	// Devin's docs name ${env:NAME} for OAuth
 	// fields only (extensibility/mcp/configuration.mdx), so its headers
 	// and env aren't known to read one.
 	return envSyntax{}

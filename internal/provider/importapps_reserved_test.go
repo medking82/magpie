@@ -23,7 +23,7 @@ const ccSwitchSchema = `CREATE TABLE IF NOT EXISTS providers (
 func reservedHome(t *testing.T) string {
 	t.Helper()
 	home := claudeHome(t)
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	claudeSignIn(t, home, time.Now().Add(24*time.Hour))
 	sqliteFixture(t, filepath.Join(home, ".cc-switch", "cc-switch.db"), ccSwitchSchema,

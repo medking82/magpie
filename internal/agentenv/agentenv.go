@@ -90,8 +90,6 @@ var Vars = []string{
 	"DS_BOT_HOME", "DS_BOT_SHELL_DATA",
 	// DevEco Code's extra config folder, read after ~/.config/deveco
 	"DEVECO_CONFIG_DIR",
-	// alma-server's data folder (Alma without a desktop, on Linux)
-	"ALMA_DATA_DIR",
 	// Reasonix Studio and its native CLI share this config home
 	"REASONIX_HOME",
 	// Reasonix's state folder, where it reads REASONIX.md

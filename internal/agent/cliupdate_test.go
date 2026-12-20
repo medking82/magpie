@@ -356,10 +356,7 @@ func TestUpdateCLI(t *testing.T) {
 		t.Errorf("no change: %v", err)
 	}
 
-	// an agent magpie has no CLI for, or one in WSL, has nothing
-	if _, ok := (&Agent{ID: "alma"}).CLI(); ok {
-		t.Error("alma has a CLI")
-	}
+	// an agent in WSL has nothing
 	if _, ok := (&Agent{ID: "codex", Bin: "codex", WSL: "Ubuntu"}).CLI(); ok {
 		t.Error("a WSL codex has a CLI here")
 	}

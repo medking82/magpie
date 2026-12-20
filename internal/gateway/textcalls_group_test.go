@@ -9,7 +9,7 @@ import (
 )
 
 // 喜欢一个人 on Discord called the model through a routing group of several
-// of its entries, in order, from Alma, and only the group went wrong. A
+// of its entries, in order, from one client, and only the group went wrong. A
 // group's reply is mended as a model's own is: by the member that answers,
 // the first or one after a refusal, on every route, with nothing the
 // refused try sent before it.

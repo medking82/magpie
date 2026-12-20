@@ -20,7 +20,7 @@ const agent = (id, name, value) => ({ id, name, icon: "generic", path: "/fixture
 const agents = [
   { ...agent("codex", "Codex", "relay/m1"), wired: true },
   agent("agy", "Antigravity CLI", ""), agent("commandcode", "Command Code", ""),
-  agent("dsh", "DeepSeek Harness", ""), agent("zed", "Zed", ""), agent("alma", "Alma", ""),
+  agent("dsh", "DeepSeek Harness", ""), agent("zed", "Zed", ""), agent("cindy", "Cindy", ""),
 ];
 
 function server(lang, hidden) {
@@ -99,10 +99,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const rows = await fold(page);
         const at = (k) => rows.findIndex((r) => r.cap === k || r.id === k);
         // Not set up first, its three rows, then the hidden ones' line, last
-        assert.deepEqual(rows.map((r) => r.cap || r.id), [w.unset, "dsh", "zed", "alma", w.line, "agy", "commandcode"]);
+        assert.deepEqual(rows.map((r) => r.cap || r.id), [w.unset, "dsh", "zed", "cindy", w.line, "agy", "commandcode"]);
         // the button counted the ones nothing is set on, not the hidden ones
         assert.equal(said, w.more);
-        for (const id of ["dsh", "zed", "alma"]) assert.ok(rows[at(id)].y < rows[at(w.line)].y, `${id} is drawn above ${w.line}`);
+        for (const id of ["dsh", "zed", "cindy"]) assert.ok(rows[at(id)].y < rows[at(w.line)].y, `${id} is drawn above ${w.line}`);
         // shut: the hidden rows take no room and can't be reached
         for (const id of ["agy", "commandcode"]) assert.ok(rows[at(id)].seen <= 0.5, `${id} is out of sight while ${w.line} is shut: ${rows[at(id)].seen}`);
         const line = page.locator(".agent-hid-line");
@@ -142,7 +142,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const page = await ctx.newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
-        await page.route("**/*", server(lang, ["agy", "commandcode", "dsh", "zed", "alma"]));
+        await page.route("**/*", server(lang, ["agy", "commandcode", "dsh", "zed", "cindy"]));
         await page.goto("http://magpie.test/?view=agents");
         const more = page.locator(".agent-more");
         await more.waitFor();

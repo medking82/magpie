@@ -549,7 +549,6 @@ func TestKeyHoldsTakesAGatewayKey(t *testing.T) {
 	}{
 		{gateway.Token, gateway.Token, true},
 		{secret, gateway.Token, true},
-		{secret, gateway.TokenFor("alma"), true},
 		{"sk-other", gateway.Token, false},
 		{"", gateway.Token, false},
 		{secret, "http://127.0.0.1:3425/v1", false},

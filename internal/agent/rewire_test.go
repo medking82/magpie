@@ -46,7 +46,6 @@ func TestPortMovesEveryAgent(t *testing.T) {
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
-	almaApp := startAlma(t)
 	os.MkdirAll(filepath.Join(home, ".hanako", "agents", "hana"), 0o755)
 	os.WriteFile(filepath.Join(home, ".hanako", "agents", "hana", "config.yaml"), []byte("agent:\n  name: Hana\n"), 0o644)
 	// AstrBot is connected once it has written its settings
@@ -109,9 +108,6 @@ func TestPortMovesEveryAgent(t *testing.T) {
 	}
 	if left := filesWith(home, "127.0.0.1:3591"); len(left) > 0 {
 		t.Errorf("still on the old port: %v", left)
-	}
-	if almaApp.repoint("127.0.0.1:3591", "127.0.0.1:3591") > 0 {
-		t.Error("Alma still has the old port")
 	}
 	for _, a := range wired {
 		if !a.Wired() {

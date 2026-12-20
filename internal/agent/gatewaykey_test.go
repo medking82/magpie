@@ -220,7 +220,6 @@ func TestPinnedGatewayKeyForEveryWriter(t *testing.T) {
 		return map[string]string{
 			"agy":        agy,
 			"aionui":     aionuiKey(AionUiLink(gw)),
-			"alma":       almaKey(),
 			"cindy":      cindy.Auth.APIKey,
 			"copilotjb":  jbKey,
 			"cursor":     cursorLocalEnv(gw)[cursorLocalVars[1]],

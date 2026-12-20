@@ -54,8 +54,8 @@ const DefaultAddr = "127.0.0.1:3425"
 const Token = "magpie"
 
 // TokenFor is the token an agent that says nothing of itself in its
-// User-Agent is told to use, so the gateway still knows it: Alma's requests
-// go out as the AI SDK's ("ai-sdk/openai/…"), with nothing of Alma's own.
+// User-Agent is told to use, so the gateway still knows it: a client's requests
+// go out as the AI SDK's ("ai-sdk/openai/…"), with nothing of a client's own.
 func TokenFor(agent string) string { return Token + "-" + agent }
 
 // agentOf is the agent a request came from: the one its token names

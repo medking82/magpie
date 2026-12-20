@@ -20,8 +20,8 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 )
 
-// A ChatGPT account's requests are made the way Codex CLI makes them, as
-// Alma's Codex plugin does: the backend serves Codex's clients, and gates
+// A ChatGPT account's requests are made the way Codex CLI makes them. The
+// backend serves Codex's clients, and gates
 // its newest models on a User-Agent that names one — without it
 // /codex/responses answers 404 "Model not found" for a model its own
 // /codex/models lists.

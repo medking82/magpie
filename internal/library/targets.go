@@ -62,11 +62,6 @@ type Target struct {
 	// folder only from some version on (Pi, omp: sharedSince), with that
 	// version here; the others that always do are in readsShared
 	SharedToo bool
-	// Profile says the instructions file is the user's profile to the
-	// agent, not instructions alone (Alma's USER.md): magpie adds its part
-	// after the user's, but never moves the user's own lines out of it
-	// (ImportInstructions), as the agent reads who its owner is there.
-	Profile bool
 	// Unreached, for an agent in a WSL distro, is why its folder there
 	// can't be opened (agent.WSLOpen): a link the distro couldn't
 	// resolve. Nothing is written to it; each sync says so.
@@ -311,25 +306,6 @@ func targetOf(a *agent.Agent) *Target {
 		} else {
 			t.Skills = sharedSkillsDir()
 		}
-	case "alma":
-		// Alma reads personal skills from ~/.config/alma/skills, on every
-		// system (its home, not its data folder), and Claude Code's, Codex's
-		// and ~/.agents/skills besides (its skills service, #824). Its MCP
-		// servers are ~/.config/alma/mcp.json's mcpServers, read as Alma
-		// starts and when its MCP settings refresh (0.4.164's
-		// out/main/index.js, #1292). Its main chat puts ~/.config/alma/
-		// USER.md, on every system, in its system prompt as its owner's
-		// profile ("name, preferences, habits"), unless the thread's
-		// workspace has a USER.md of its own (0.4.164's out/main/index.js,
-		// #2315): magpie's part goes after what the user has there. The
-		// file's YAML front matter is where Alma's Telegram and Discord
-		// bots read who the owner is, so it is a Profile: the user's own
-		// lines are never moved out of it
-		t.Instructions = filepath.Join(h, ".config", "alma", "USER.md")
-		t.Profile = true
-		t.Skills = filepath.Join(h, ".config", "alma", "skills")
-		t.MCP = &mcpFile{Path: filepath.Join(h, ".config", "alma", "mcp.json"), Format: fmtAlma}
-		t.SkillsAlso = []string{"claude", "codex"}
 	case "cindy":
 		// Cindy keeps its user-wide skills in ~/.agents/skills
 		t.Skills = sharedSkillsDir()
@@ -607,7 +583,7 @@ func reasonixState(a *agent.Agent) string {
 // pluginMCP is each MCP format an agent plugin may name
 // (agentplug.MCPFormats), by name.
 var pluginMCP = map[string]mcpFormat{
-	"alma": fmtAlma, "antigravity": fmtAntigravity, "claude": fmtClaude,
+	"antigravity": fmtAntigravity, "claude": fmtClaude,
 	"cline": fmtCline, "codex": fmtCodex, "commandcode": fmtCommandCode,
 	"copilot": fmtCopilot, "crush": fmtCrush, "cursor": fmtCursor,
 	"devin": fmtDevin, "gemini": fmtGemini, "goose": fmtGoose, "grok": fmtGrok,
@@ -964,7 +940,7 @@ func (l *Library) held(have []*Target) []*Target {
 // Pi from after Pi 0.54 (its oldest on npm is 0.74.0), reads it as Pi
 // does (core/package-manager.js, userAgentsSkillsDir, @code-yeongyu/senpi
 // 2026.5.13). ZCode reads it beside ~/.zcode/skills (#4987).
-var readsShared = []string{"codex", "gemini", "opencode", "deveco", "crush", "dsh", "commandcode", "devin", "droid", "cline", "grok", "grok-app", "fx", "alma", "kimi", "omo", "zcode"}
+var readsShared = []string{"codex", "gemini", "opencode", "deveco", "crush", "dsh", "commandcode", "devin", "droid", "cline", "grok", "grok-app", "fx", "kimi", "omo", "zcode"}
 
 // Pi reads ~/.agents/skills from 0.54.0 (2026-02-19, its CHANGELOG: "Added
 // default skill auto-discovery for .agents/skills locations … global
@@ -1023,7 +999,7 @@ func readsWith(ts []*Target) {
 // whether any place is left.
 func (t *Target) open() bool {
 	if t.Instructions != "" && agent.Taken(filepath.Dir(t.Instructions)) {
-		t.Instructions, t.Override, t.Note, t.Profile = "", "", "", false
+		t.Instructions, t.Override, t.Note = "", "", ""
 	}
 	if t.MCP != nil && slices.ContainsFunc(t.MCP.files(), func(p string) bool { return agent.Taken(filepath.Dir(p)) }) {
 		t.MCP, t.MCPVia = nil, ""

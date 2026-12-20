@@ -2049,7 +2049,7 @@ func nextTurn(req *Request, owner string) (string, []Message) {
 }
 
 // looseTurn is a conversation a run waits at, as a client may send it
-// back rewritten (#912): Alma takes the [Context: …] it gave a turn's user
+// back rewritten (#912): a client takes the [Context: …] it gave a turn's user
 // message out of it once the turn is over, and the notification block at
 // the end of a reply, its own, out of the reply, so the next turn's
 // conversation is never the one the run had (turnKey), and each turn was
@@ -6279,7 +6279,7 @@ func ownerAccount(owner string) (user string, own bool) {
 // under another key or at an earlier turn, or is busy, or it ended and
 // why, or none had it.
 //
-// A run whose conversation the client sent back rewritten (Alma, #912)
+// A run whose conversation the client sent back rewritten (a client, #912)
 // and whose Claude Code wasn't told a tool the client offers now is named
 // by those tools (#2375): its conversation is no longer the one the run
 // had, so none of the conversation's keys is the run's, and the line said

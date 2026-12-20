@@ -23,7 +23,6 @@ func TestAgentOf(t *testing.T) {
 		"pi":                                       "pi",
 		"grok-pager/0.2.1":                         "grok",
 		"ZCode/3.10.1":                             "zcode",
-		"Alma/1.2.0":                               "alma",
 		"HanaAgent/1.0":                            "hanako",
 		"hanako":                                   "hanako", // its key
 		"atomcode/5.2.1":                           "atomcode",

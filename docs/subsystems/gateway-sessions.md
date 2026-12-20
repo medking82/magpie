@@ -701,7 +701,7 @@ went missing. Verification: `TestCodexForkCountsOnlyItsOwnCalls`,
 `TestZCodeForkThatWentOnWorkingKeepsItsOwnCalls`. OpenCode's fork copies the same way with
 no pointer to the original, and is still counted twice (#5072).
 The other agents the Sessions page reads (Cline,
-Qoder, Grok, Droid, Cursor, Hermes, Alma) have no reader yet (#1607). The
+Qoder, Grok, Droid, Cursor, Hermes) have no reader yet (#1607). The
 Context page reads the gateway's own traces, so it shows none of these
 calls. Verification: `TestMiniMaxCodeCalls`, `TestKimiCode*` (the
 reporter's real wire files), `TestCodeBuddyCalls`, `TestWorkBuddyCalls*`,

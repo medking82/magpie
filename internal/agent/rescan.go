@@ -11,8 +11,8 @@ import (
 // the Agents page's refresh (#844), having just installed an agent, or
 // removed one, or changed its settings outside magpie. What is read from an
 // agent's files every time needs nothing forgotten; these are the answers
-// kept for a while because asking was slow (the apps folder, wsl.exe, Alma's
-// server), and where each command was found on PATH (proc.LookPath).
+// kept for a while because asking was slow (the apps folder, wsl.exe), and
+// where each command was found on PATH (proc.LookPath).
 func Rescan() {
 	proc.Forget()
 
@@ -31,8 +31,4 @@ func Rescan() {
 	wsl.probed, wsl.failed = map[string]bool{}, map[string]time.Time{}
 	wsl.Unlock()
 
-	almaRead.Lock()
-	almaRead.at, almaRead.body = nil, nil
-	almaRead.gen++
-	almaRead.Unlock()
 }

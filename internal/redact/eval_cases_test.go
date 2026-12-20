@@ -306,7 +306,7 @@ var evalCases = []evalCase{
 		Text: "- MSRV check. The repo's minimum rust-version is 1.78. Pinning to `nightly-2026-09-01` (about 7 weeks old) is plausible.\n- Risk: the pinned toolchain lacks fixes.",
 		Keep: []evalValue{{V: "nightly-2026-09-01", Kind: "PERSON"}},
 	},
-	// ylorn. on Discord, choosing apps in Alma: the model took the apps'
+	// ylorn. on Discord, choosing apps in the app: the model took the apps'
 	// names for people's, and the vendor answered about the wrong app
 	{
 		ID: "app-names", From: "ylorn.",

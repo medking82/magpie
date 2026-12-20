@@ -28,7 +28,7 @@ func TestLoopbackRemainsPermissive(t *testing.T) {
 		if err := settings.Save(settings.Settings{LAN: shared}); err != nil {
 			t.Fatal(err)
 		}
-		for _, token := range []string{"", "anything", Token, TokenFor("alma"), "sk-magpie-stale", secrets[0]} {
+		for _, token := range []string{"", "anything", Token, "sk-magpie-stale", secrets[0]} {
 			for _, addr := range []string{"127.0.0.1:5000", "[::1]:5000"} {
 				r := httptest.NewRequest("GET", "/v1/models", nil)
 				r.RemoteAddr = addr

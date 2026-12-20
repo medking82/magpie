@@ -135,7 +135,7 @@ type Places struct {
 // named for the agent whose file it is written as: "claude" is
 // {"mcpServers": {name: {type, command, args, env, url, headers}}}.
 var MCPFormats = []string{
-	"alma", "antigravity", "claude", "cline", "codex", "commandcode", "copilot",
+	"antigravity", "claude", "cline", "codex", "commandcode", "copilot",
 	"crush", "cursor", "devin", "gemini", "goose", "grok", "hermes", "kimi",
 	"omp", "opencode", "zed",
 }

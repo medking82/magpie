@@ -310,7 +310,6 @@ func onMachine(home, cfg string) []*Agent {
 		hanako(home),
 		atomcode(home),
 		snow(home),
-		alma(),
 		cindy(),
 		aionui(),
 		lody(home),

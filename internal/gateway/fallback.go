@@ -3109,7 +3109,7 @@ func (a *keptAlive) tooQuiet(d time.Duration) bool {
 
 // keepAlive tells the agent of a stream held past keepHeldAfter for its
 // reasoning that it goes on, every keepHeldEvery: held for up to
-// holdThinking (4 minutes), the agent heard nothing at all, and Alma's
+// holdThinking (4 minutes), the agent heard nothing at all, and a client's
 // idle timeout for a reasoning model, 240s, ended the turn first (#751). A
 // comment is no event in any protocol, so another account may still answer
 // after it, its stream going on in the same response (pass).

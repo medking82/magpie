@@ -3,7 +3,7 @@
 // ZCode) read a size bigger than a line logo (Pi, OpenCode, Hermes) in the
 // row beside it: both filled the same box, the tile with ~96% of it inked
 // and the line logo with ~40%. A tile is now drawn at 82% of the box, the
-// size Alma's and Cindy's tiles have of their own. Every logo in icons/ is
+// size Cindy's tiles have of their own. Every logo in icons/ is
 // measured (the app's own icons, manifest.json's, aren't logos), so a new
 // tile logo left out of app.css's list, or a line logo put in it, fails
 // here. In the Agents list the tile is drawn at 82% and the line logo at

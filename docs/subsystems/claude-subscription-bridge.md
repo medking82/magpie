@@ -1147,10 +1147,10 @@ pointer (`owned`), read by the run's reader without a lock.
 
 ### A conversation the client rewrote (#912)
 
-Some clients send a turn's conversation back changed. Alma takes the
+Some clients send a turn's conversation back changed. The client takes the
 `[Context: …]` block it gave the latest user message out once the turn is
-over, and its `<alma_notification>` block out of the end of the reply, and
-picks the tools for each turn. When the exact key misses, `rewritten`
+over, and its notification block out of the end of the reply, and picks the
+tools for each turn. When the exact key misses, `rewritten`
 compares the request's `looseTurn` with every idle run's and saved
 session's. The request matches one when all of these hold:
 

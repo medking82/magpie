@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// Bringing over the providers another app (CC Switch, Alma) has set up:
+// Bringing over the providers another app (CC Switch) has set up:
 // the page lists them, keys masked, and posts back the ones the user
 // picked; the keys are read again here, never sent to the page.
 

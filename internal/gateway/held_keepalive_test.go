@@ -75,7 +75,7 @@ func ask(t *testing.T, s *Server, heard chan struct{}) (int, string) {
 
 // Claude thinking for longer than the agent's idle timeout through a
 // group, where its stream is held for a refusal to go to another account
-// (#248): the agent heard nothing for up to four minutes, and Alma's 240s
+// (#248): the agent heard nothing for up to four minutes, and a client's 240s
 // timeout for a reasoning model ended the turn first (#751). It is kept
 // alive with comments meanwhile, which say nothing of the reasoning, and a
 // refusal after them still goes to the next member, whose answer follows
@@ -133,7 +133,7 @@ func TestHeldThinkingKeepsTheAgentAlive(t *testing.T) {
 
 // A stream's last event written after the agent went away reached nobody:
 // the reply isn't whole, and the request is recorded as canceled (499), not
-// as a 200 done (#751, a Claude Code run stopped by Alma's timeout).
+// as a 200 done (#751, a Claude Code run stopped by a client timeout).
 func TestClientGoneRecordedAsCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := newHoldWriter(httptest.NewRecorder(), false)

@@ -49,8 +49,8 @@ func TestImportCCSwitch(t *testing.T) {
 	isolate(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)                                  // Windows
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
+	t.Setenv("USERPROFILE", home) // Windows
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	sqliteFixture(t, filepath.Join(home, ".cc-switch", "cc-switch.db"),
@@ -117,49 +117,12 @@ func TestImportCCSwitch(t *testing.T) {
 	}
 }
 
-func TestImportAlma(t *testing.T) {
-	isolate(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)                                  // Windows
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	cfg, _ := os.UserConfigDir()
-	sqliteFixture(t, filepath.Join(cfg, "alma", "chat_threads.db"),
-		`CREATE TABLE providers (id TEXT PRIMARY KEY, name TEXT, type TEXT, api_key TEXT, models TEXT, base_url TEXT, enabled INTEGER, created_at TEXT, api_format TEXT, is_response_api INTEGER, custom_headers TEXT)`,
-		`INSERT INTO providers VALUES ('a1','OpenRouter','openrouter','sk-or','["anthropic/claude-sonnet-5"]',NULL,1,'1',NULL,0,NULL)`,
-		`INSERT INTO providers VALUES ('a2','My Proxy','custom','sk-p','[]','https://proxy.example.com/v1',0,'2','openai-chat',0,'{"X-Team":"a"}')`,
-		`INSERT INTO providers VALUES ('a3','Copilot','copilot','','[]',NULL,1,'3',NULL,0,NULL)`,
-		`INSERT INTO providers VALUES ('a4','junk','custom','x','[]','bbb',0,'4',NULL,0,NULL)`,
-		`INSERT INTO providers VALUES ('a5','Gemini relay','custom','sk-g','["gemini-3.8-flash"]','https://ag.example.com/v1beta',1,'5','gemini',0,NULL)`,
-		`INSERT INTO providers VALUES ('a6','Google here','google','sk-gg','[]','https://gg.example.com/api/v1beta',1,'6',NULL,0,NULL)`,
-	)
-	items := itemsOf(t, "alma")
-	if it := items["a1"]; it.Provider.Preset != "openrouter" || it.Provider.Key != "sk-or" || len(it.Provider.Models) != 1 {
-		t.Fatalf("openrouter: %+v", it)
-	}
-	if it := items["a2"]; it.Off == "" || it.Provider.Chat != "https://proxy.example.com/v1" || it.Provider.Headers["X-Team"] != "a" {
-		t.Fatalf("proxy: %+v", it)
-	}
-	if items["a3"].Skip == "" || items["a4"].Skip == "" {
-		t.Fatalf("sign-in or junk offered: %+v %+v", items["a3"], items["a4"])
-	}
-	// a Gemini-protocol relay (#2413): Alma asks at its base_url with the
-	// version in it, as magpie's Gemini base is
-	if it := items["a5"]; it.Skip != "" || it.Provider.Gemini != "https://ag.example.com/v1beta" || it.Provider.Key != "sk-g" || it.Provider.Chat != "" {
-		t.Fatalf("alma gemini relay: %+v", it)
-	}
-	if it := items["a6"]; it.Skip != "" || it.Provider.Gemini != "https://gg.example.com/api/v1beta" || it.Provider.Key != "sk-gg" {
-		t.Fatalf("alma google type at a base: %+v", it)
-	}
-}
-
 func TestImportCodexConfig(t *testing.T) {
 	isolate(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)                                  // Windows
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
+	t.Setenv("USERPROFILE", home) // Windows
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
@@ -272,47 +235,6 @@ model_catalog_json = "magpie-models.json"
 
 // One key for two Anthropic workspaces: the entry naming the other workspace
 // is a provider of its own, still the preset's, under the next free id.
-func TestImportPresetOtherHeaders(t *testing.T) {
-	isolate(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)                                  // Windows
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	first, _ := FromPreset("anthropic")
-	first.Key, first.Headers = "sk-ant", map[string]string{"anthropic-workspace-id": "ws1"}
-	if err := Save(first); err != nil {
-		t.Fatal(err)
-	}
-	cfg, _ := os.UserConfigDir()
-	sqliteFixture(t, filepath.Join(cfg, "alma", "chat_threads.db"),
-		`CREATE TABLE providers (id TEXT PRIMARY KEY, name TEXT, type TEXT, api_key TEXT, models TEXT, base_url TEXT, enabled INTEGER, created_at TEXT, api_format TEXT, is_response_api INTEGER, custom_headers TEXT)`,
-		`INSERT INTO providers VALUES ('ws2','Anthropic','anthropic','sk-ant','[]',NULL,1,'2',NULL,0,'{"anthropic-workspace-id":"ws2"}')`,
-	)
-	same, _ := imported("Anthropic", "sk-ant", endpoints{anthropic: "https://api.anthropic.com"}, nil)
-	same.Headers = map[string]string{"anthropic-workspace-id": " ws1 "}
-	if it := settle([]AppImport{{Provider: same}}, load().Providers, map[string]bool{})[0]; it.Status != "same" {
-		t.Fatalf("same key and headers should be the provider already here: %+v", it)
-	}
-	items := itemsOf(t, "alma")
-	if it := items["ws2"]; it.Status != "taken" || it.KeyOf != "" || it.Provider.Preset != "anthropic" || it.Provider.Headers["anthropic-workspace-id"] != "ws2" {
-		t.Fatalf("other workspace should be a provider of its own: %+v", it)
-	}
-	if added, err := ImportFromApps([]AppPick{{Source: "alma", Ref: "ws2"}}); err != nil || len(added) != 1 {
-		t.Fatalf("import: %v %v", added, err)
-	}
-	p, err := Find("anthropic-2")
-	if err != nil || p.Preset != "anthropic" || p.Headers["anthropic-workspace-id"] != "ws2" || p.Anthropic != "https://api.anthropic.com" || p.Name != "Anthropic 2" {
-		t.Fatalf("second Anthropic: %+v %v", p, err)
-	}
-	if p, _ := Find("anthropic"); p.Headers["anthropic-workspace-id"] != "ws1" {
-		t.Fatalf("first Anthropic changed: %+v", p)
-	}
-	if it := itemsOf(t, "alma")["ws2"]; it.Status != "same" {
-		t.Fatalf("reimport: %+v", it)
-	}
-}
 
 func TestImportHeadersDistinguishExistingProvider(t *testing.T) {
 	existing := Provider{ID: "relay", Key: "sk-shared", Responses: "https://relay.example.com/v1"}
@@ -333,8 +255,8 @@ func TestImportHeadersDistinguishExistingProvider(t *testing.T) {
 func TestCodexImportModelsSameBasename(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)                                  // Windows
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
+	t.Setenv("USERPROFILE", home) // Windows
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	config := filepath.Join(home, "other", "config.toml")
 	models := []byte(`{"models":[{"slug":"custom-model","visibility":"list"}]}`)
 	for _, path := range []string{
@@ -360,8 +282,8 @@ func TestClaudeConfigDirImport(t *testing.T) {
 	isolate(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)                                  // Windows
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
+	t.Setenv("USERPROFILE", home) // Windows
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "custom-claude"))
 	path := claudeSettingsPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -406,8 +328,8 @@ func TestImportAppsByName(t *testing.T) {
 func TestImportSourcesNeverNull(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)                                  // Windows
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
+	t.Setenv("USERPROFILE", home) // Windows
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	os.MkdirAll(filepath.Join(home, ".claude"), 0o755)
@@ -439,8 +361,8 @@ func TestImportSameAccountFromTwoAppsOnce(t *testing.T) {
 	isolate(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)                                  // Windows
-	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming")) // Windows: never the real Alma
+	t.Setenv("USERPROFILE", home) // Windows
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))

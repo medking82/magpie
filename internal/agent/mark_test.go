@@ -52,7 +52,6 @@ func TestMarkedLinesEveryAgent(t *testing.T) {
 	managed := claudeManaged
 	claudeManaged = func() string { return filepath.Join(home, "managed-settings.json") }
 	t.Cleanup(func() { claudeManaged = managed })
-	startAlma(t)
 	host := strings.TrimPrefix(gateway.URL(), "http://")
 	var marked []string
 	for _, a := range All() {

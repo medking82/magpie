@@ -2,7 +2,6 @@ package library
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -131,23 +130,6 @@ func TestAgentMCPFiles(t *testing.T) {
 			fs:   entry{"type": "stdio", "command": "npx", "args": []any{"-y", "@mcp/fs"}, "env": entry{"K": "V"}},
 			web:  entry{"type": "http", "url": "https://example.com/mcp", "headers": entry{"Authorization": "Bearer x"}},
 			sse:  entry{"type": "sse", "url": "https://example.com/sse"},
-		},
-		{
-			// as Alma's own add writes them, the server it adds itself kept
-			// (#1292); Alma is there once it has its data folder
-			id: "alma", file: ".config/alma/mcp.json",
-			user: `{"mcpServers": {"mine": {"command": "uvx", "args": ["mine"], "env": {"ELECTRON_RUN_AS_NODE": "1"}}}}`,
-			fs:   entry{"command": "npx", "args": []any{"-y", "@mcp/fs"}, "env": entry{"K": "V"}},
-			web:  entry{"url": "https://example.com/mcp", "headers": entry{"Authorization": "Bearer x"}},
-			sse:  entry{"url": "https://example.com/sse", "transport": "sse"},
-			pre: func(t *testing.T, h string) {
-				t.Setenv("APPDATA", filepath.Join(h, "AppData", "Roaming"))
-				cfg, err := os.UserConfigDir()
-				if err != nil {
-					t.Fatal(err)
-				}
-				os.MkdirAll(filepath.Join(cfg, "alma"), 0o755)
-			},
 		},
 		{
 			id: "grok", file: ".grok/config.toml", toml: true,

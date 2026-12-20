@@ -2564,7 +2564,7 @@ late scan responses, a prominent first-use hint and a compact entry beside Add
 provider for existing users, a later visit finding new configurations,
 persistent dismissal across reloads and partial imports, newly added or changed
 configurations without selecting previously ignored entries, manual import of
-ignored entries, a scan containing only an ID collision or a disabled Alma
+ignored entries, a scan containing only an ID collision or a disabled provider
 provider (no hint, but both remain selectable in manual import), an empty scan,
 a failed scan, and a narrow window. The main flow runs in English and
 Chinese; all credentials and API responses are fixtures. Run with
@@ -2573,7 +2573,7 @@ environment described in this file. `TestLocalProviderDiscovery` exercises the r
 readers and summary endpoint in an isolated home, including duplicate and
 unimportable entries, unreadable sources, stable fingerprints despite ID
 collisions, changed configuration fingerprints, excluding unticked collision and
-disabled Alma entries while preserving the add-key case, and keeping credentials
+disabled provider entries while preserving the add-key case, and keeping credentials
 server-side.
 
 ## Filters typed through an IME
