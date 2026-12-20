@@ -5,6 +5,8 @@
 # writable) and links the magpie command into ~/.local/bin.
 # Linux: puts magpie in ~/.local/bin — the desktop app (with a menu entry)
 # when GTK 3 and WebKitGTK 4.1 are installed, the terminal build otherwise.
+# If this script already installed the desktop app, it keeps that build until
+# its libraries return instead of replacing the menu entry with a no-GUI one.
 # A computer with a desktop but without them has WebKitGTK 4.1 installed
 # with its package manager (apt-get, dnf, pacman or zypper, through sudo,
 # which asks for the password) when someone is at the terminal, then gets
@@ -335,6 +337,14 @@ has_desktop() {
   return 1
 }
 
+# installed_gui: this script already installed the Linux desktop build here.
+# Keep that choice when its libraries are temporarily unavailable: replacing
+# it with the terminal build leaves the menu entry starting a no-GUI binary.
+installed_gui() {
+  [ -f "$share/applications/magpie.desktop" ] &&
+    grep -Fqx "Exec=$bin/magpie %u" "$share/applications/magpie.desktop"
+}
+
 # gui_packages: sets pkg, the package that brings WebKitGTK 4.1 (and GTK 3
 # with it) on this distribution, pm, the package manager this script runs
 # to install it, and hint, the command to tell the user; each is empty when
@@ -374,7 +384,7 @@ gui_packages() {
 # manager, saying first what and why, when someone is at the terminal to
 # answer sudo's password (or the script runs as root). curl | sh gives the
 # script the pipe for stdin, so the terminal is /dev/tty, and every command
-# here reads it. Fails, and the caller falls back to the terminal build,
+# Fails, and a new install falls back to the terminal build,
 # with no terminal, no sudo, a package manager we don't run, or a failed
 # install. MAGPIE_TTY: another terminal, for the installer's tests.
 install_gui_libs() {
@@ -418,6 +428,9 @@ case "$os" in
       tui) ;;
       *) if musl; then :
          elif has_gui_libs; then file="magpie-linux-$arch"
+         elif installed_gui; then
+           file="magpie-linux-$arch"
+           has_gui_libs || { install_gui_libs || nolibs=1; }
          elif has_desktop; then
            if install_gui_libs; then file="magpie-linux-$arch"; else nolibs=1; fi
          fi ;;

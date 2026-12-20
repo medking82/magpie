@@ -21,7 +21,7 @@ function systemPath(dir) {
   return sys;
 }
 
-function install(t, { termux = true, arch = "aarch64", override = false, prefixOnly = false, missing = false, corrupt = false, desktop = false, github = false, args = [], env: extra = {}, tamper = "", libs = desktop, cli = !desktop, distro = "ID=ubuntu\nID_LIKE=debian\n", sessions = [], login = "", tty = false, uid = 1000, sudo = true, pmFails = false, payload = "test binary\n" } = {}) {
+function install(t, { termux = true, arch = "aarch64", override = false, prefixOnly = false, missing = false, corrupt = false, desktop = false, existingDesktop = false, github = false, args = [], env: extra = {}, tamper = "", libs = desktop, cli = !desktop, distro = "ID=ubuntu\nID_LIKE=debian\n", sessions = [], login = "", tty = false, uid = 1000, sudo = true, pmFails = false, payload = "test binary\n" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "magpie-install-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const tools = join(dir, "tools");
@@ -33,6 +33,10 @@ function install(t, { termux = true, arch = "aarch64", override = false, prefixO
   mkdirSync(tools, { recursive: true });
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "magpie"), "old installation");
+  if (existingDesktop) {
+    mkdirSync(join(dir, "share/applications"), { recursive: true });
+    writeFileSync(join(dir, "share/applications/magpie.desktop"), `[Desktop Entry]\nExec=${join(home, ".local/bin/magpie")} %u\n`);
+  }
   const cpu = arch === "aarch64" ? "arm64" : "amd64";
   const file = termux ? `magpie-cli-android-${cpu}` : desktop ? `magpie-linux-${cpu}` : `magpie-cli-linux-${cpu}`;
   const assets = {};
@@ -197,6 +201,15 @@ test("ordinary Linux still selects its CLI or desktop build", (t) => {
     // the dock binds the window (app_id/WM_CLASS "magpie") to the entry (#2626)
     if (desktop) assert.match(readFileSync(join(r.share, "applications/magpie.desktop"), "utf8"), /^StartupWMClass=magpie$/m);
   }
+});
+
+test("an installed Linux desktop app never falls back to the CLI asset", (t) => {
+  const r = install(t, { termux: false, existingDesktop: true, libs: false, tty: false, cli: false });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.requests, /magpie-linux-arm64/);
+  assert.doesNotMatch(r.requests, /magpie-cli-linux-arm64/);
+  assert.match(readFileSync(join(r.share, "applications/magpie.desktop"), "utf8"), /Exec=.*magpie/);
+  assert.match(r.stdout, /desktop app needs GTK 3 and WebKitGTK 4\.1/);
 });
 
 // akic404 on Discord: installing without a way round the firewall. A proxy
