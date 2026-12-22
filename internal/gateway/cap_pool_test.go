@@ -87,6 +87,107 @@ func carefulPool(t *testing.T, me, spare float64, careful bool) *resetBackend {
 	return b
 }
 
+// slowRead makes a read of the accounts' usage tell began when it starts
+// and come back only once letOn is closed.
+func (r *poolRead) slowRead(t *testing.T) (began chan struct{}, letOn chan struct{}) {
+	t.Helper()
+	began, letOn = make(chan struct{}, 8), make(chan struct{})
+	readUsageNow = func(ctx context.Context, _ string, users ...string) bool {
+		began <- struct{}{}
+		select {
+		case <-letOn:
+		case <-ctx.Done():
+			return false
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.asked = append(r.asked, users...)
+		for _, u := range users {
+			r.at[u], r.failed[u] = time.Now(), false
+		}
+		return true
+	}
+	return began, letOn
+}
+
+// Two requests arrive together with every account's reading too old: the
+// second waits for the read the first began, where it was refused with
+// 429 on the old reading, and the vendor is asked once.
+func TestCarefulRequestsTogetherShareARead(t *testing.T) {
+	carefulPool(t, 40, 10, true)
+	if err := provider.SetAccountCap("codex", "spare@example.com", 90); err != nil {
+		t.Fatal(err)
+	}
+	r := standInReads(t)
+	for _, u := range []string{"me@example.com", "spare@example.com"} {
+		r.set(u, time.Now().Add(-6*time.Minute), false)
+	}
+	began, letOn := r.slowRead(t)
+	srv := New()
+	type answer struct {
+		code int
+		body string
+	}
+	answers := make(chan answer, 2)
+	ask := func() {
+		code, body := resetPost(t, srv)
+		answers <- answer{code, body}
+	}
+	go ask()
+	<-began
+	go ask()
+	select {
+	case a := <-answers:
+		t.Errorf("answered before the read was back: %d %s", a.code, a.body)
+		answers <- a
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(letOn)
+	for range 2 {
+		if a := <-answers; a.code != 200 || !strings.Contains(a.body, "pong") {
+			t.Errorf("%d %s", a.code, a.body)
+		}
+	}
+	if got := r.askedFor(); len(got) != 2 {
+		t.Errorf("asked for %v, want each account once", got)
+	}
+}
+
+// The request that began the read is gone before it is back: the read
+// goes on for the one that waits for it.
+func TestCarefulReadOutlivesItsRequest(t *testing.T) {
+	carefulPool(t, 40, 10, true)
+	r := standInReads(t)
+	r.set("me@example.com", time.Now().Add(-6*time.Minute), false)
+	r.set("spare@example.com", time.Now().Add(-6*time.Minute), false)
+	if err := provider.SetAccountCap("codex", "spare@example.com", 90); err != nil {
+		t.Fatal(err)
+	}
+	began, letOn := r.slowRead(t)
+	p, err := provider.Find("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps, models := carefulOf(*p, "gpt-5.5", nil)
+	ctx, gone := context.WithCancel(context.Background())
+	first, second := make(chan struct{}), make(chan struct{})
+	go func() { defer close(first); readCareful(ctx, ps, models) }()
+	<-began
+	go func() { defer close(second); readCareful(context.Background(), ps, models) }()
+	gone()
+	<-first
+	select {
+	case <-second:
+		t.Error("the second didn't wait for the read")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(letOn)
+	<-second
+	if got := r.askedFor(); len(got) != 2 {
+		t.Errorf("asked for %v, want each account once", got)
+	}
+}
+
 // Off, the default: an account under its cap takes the request on its
 // last reading, however old or failed that read, and nothing is read
 // again before it.

@@ -60,23 +60,26 @@ func carefulDoubt(a *provider.Account, al provider.Allowance, known bool, model 
 }
 
 // carefulTried: when each account's usage was last read again for a
-// careful provider, by agent/user (carefulRetry).
+// careful provider, by agent/user (carefulRetry), and the reads still on
+// their way, each closed when it is back: a request that finds one waits
+// for it rather than be refused on the reading it replaces. Nothing that
+// can block runs under it, as a read that is back needs it.
 var carefulTried struct {
 	sync.Mutex
-	at map[string]time.Time
+	at   map[string]time.Time
+	busy map[string]chan struct{}
 }
 
 // readCareful reads again, before a request is planned, the usage of each
 // capped account of the careful providers among ps (with the model each
 // is asked for) that carefulDoubt would hold, and waits for it at most
-// carefulWait: a reading back in time lets the plan send to it.
+// carefulWait: a reading back in time lets the plan send to it. Requests
+// arriving together share one read, which goes on when the one that
+// started it is gone, as the others still wait for it.
 func readCareful(ctx context.Context, ps []provider.Provider, models []string) {
+	type doubt struct{ agent, user, key string }
+	var doubts []doubt
 	now := time.Now()
-	users := map[string][]string{} // usage agent → accounts
-	carefulTried.Lock()
-	if carefulTried.at == nil {
-		carefulTried.at = map[string]time.Time{}
-	}
 	for i, p := range ps {
 		if !p.CapCareful || p.Account == nil {
 			continue
@@ -94,25 +97,67 @@ func readCareful(ctx context.Context, ps []provider.Provider, models []string) {
 			if carefulDoubt(a, al, known, acct.OwnModelID(models[i]), caps, now) == "" {
 				continue
 			}
-			key := a.UsageAgent() + "/" + strings.ToLower(a.User)
-			if now.Sub(carefulTried.at[key]) < carefulRetry {
-				continue
-			}
-			carefulTried.at[key] = now
-			users[a.UsageAgent()] = append(users[a.UsageAgent()], a.User)
+			doubts = append(doubts, doubt{a.UsageAgent(), a.User, a.UsageAgent() + "/" + strings.ToLower(a.User)})
 		}
 	}
-	carefulTried.Unlock()
-	if len(users) == 0 {
+	if len(doubts) == 0 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, carefulWait)
-	defer cancel()
-	var wg sync.WaitGroup
-	for agent, us := range users {
-		wg.Go(func() { readUsageNow(ctx, agent, us...) })
+	users := map[string][]string{} // usage agent → accounts
+	keys := map[string][]string{}  // usage agent → their keys in busy
+	var wait []chan struct{}
+	carefulTried.Lock()
+	if carefulTried.at == nil {
+		carefulTried.at = map[string]time.Time{}
 	}
-	wg.Wait()
+	if carefulTried.busy == nil {
+		carefulTried.busy = map[string]chan struct{}{}
+	}
+	now = time.Now()
+	for _, d := range doubts {
+		if back := carefulTried.busy[d.key]; back != nil {
+			wait = append(wait, back)
+			continue
+		}
+		if now.Sub(carefulTried.at[d.key]) < carefulRetry {
+			continue
+		}
+		carefulTried.at[d.key] = now
+		back := make(chan struct{})
+		carefulTried.busy[d.key] = back
+		wait = append(wait, back)
+		users[d.agent] = append(users[d.agent], d.user)
+		keys[d.agent] = append(keys[d.agent], d.key)
+	}
+	carefulTried.Unlock()
+	reading := context.WithoutCancel(ctx) // the read outlives the request that began it
+	for agent, us := range users {
+		go func() {
+			ctx, cancel := context.WithTimeout(reading, carefulWait)
+			defer cancel()
+			defer func() {
+				carefulTried.Lock()
+				defer carefulTried.Unlock()
+				for _, key := range keys[agent] {
+					close(carefulTried.busy[key])
+					delete(carefulTried.busy, key)
+				}
+			}()
+			readUsageNow(ctx, agent, us...)
+		}()
+	}
+	if len(wait) == 0 {
+		return
+	}
+	waiting, cancel := context.WithTimeout(ctx, carefulWait)
+	defer cancel()
+	for _, back := range wait {
+		select {
+		case <-back:
+		case <-waiting.Done():
+			return
+		}
+	}
 }
 
 // carefulOf is the providers a request for model on p may go to, with the
