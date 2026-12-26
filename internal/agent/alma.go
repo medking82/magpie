@@ -10,7 +10,7 @@ package agent
 //	PUT  /api/providers/:id/models   {"models":["<id>",…],"availableModels":[{"id","name","capabilityOverrides"}]}:
 //	                                 models, kept as given, are the ones Alma offers; a model's
 //	                                 capabilityOverrides, when sent, take the place of the ones it had
-//	GET  /api/settings, PUT it back  the whole settings; chat.defaultModel is "<providerId>:<model>",
+//	GET, PUT /api/settings           deep-merge only the chosen key; chat.defaultModel is "<providerId>:<model>",
 //	                                 imageGen.model the same ("" for Auto), memory.embeddingModel
 //	                                 too ("" or none for Alma's own); keys left out keep their value
 //	GET  /api/providers/:id/models   {"models":[{"id","name","capabilities"},…]}: every one of
@@ -978,8 +978,13 @@ func almaDefaultOf(b []byte) (string, error) {
 	return v, nil
 }
 
-// almaSetDefault sets chat.defaultModel, putting the rest of the settings
-// back as they were: Alma takes only the whole object.
+// putSetting sends just the chosen leaf. Alma deep-merges objects but
+// replaces arrays. Echoing a GET here would undo intervening edits, e.g.
+// a new prompt in agents.profiles, or even edits in the same section.
+func (s *almaSide) putSetting(section, key, value string) error {
+	return s.do("PUT", "/api/settings", map[string]any{section: map[string]any{key: value}}, nil)
+}
+
 func (s *almaSide) setDefault(v string) error {
 	m, err := s.settingsOf(false)
 	if err != nil {
@@ -988,13 +993,7 @@ func (s *almaSide) setDefault(v string) error {
 	if almaDefault(m) == v {
 		return nil
 	}
-	chat, ok := m["chat"].(map[string]any)
-	if !ok {
-		chat = map[string]any{}
-		m["chat"] = chat
-	}
-	chat["defaultModel"] = v
-	return s.do("PUT", "/api/settings", m, nil)
+	return s.putSetting("chat", "defaultModel", v)
 }
 
 // almaImage is Alma's image generation model, "" for Auto.
@@ -1036,7 +1035,7 @@ func (s *almaSide) setImage(pid string, fill bool) error {
 			return nil
 		}
 	}
-	return s.putImage(m, want)
+	return s.putSetting("imageGen", "model", want)
 }
 
 // almaEmbed is Alma's memory embedding model, "" for Alma's own.
@@ -1059,20 +1058,7 @@ func (s *almaSide) unsetEmbed(pid string) error {
 	if p, _, _ := strings.Cut(almaEmbed(m), ":"); p != pid {
 		return nil
 	}
-	m["memory"].(map[string]any)["embeddingModel"] = ""
-	return s.do("PUT", "/api/settings", m, nil)
-}
-
-// almaPutImage sets imageGen.model to v, the rest of the settings put
-// back as they were.
-func (s *almaSide) putImage(m map[string]any, v string) error {
-	ig, ok := m["imageGen"].(map[string]any)
-	if !ok {
-		ig = map[string]any{}
-		m["imageGen"] = ig
-	}
-	ig["model"] = v
-	return s.do("PUT", "/api/settings", m, nil)
+	return s.putSetting("memory", "embeddingModel", "")
 }
 
 // get is Alma's default model, one of magpie's as magpie/<model>. With
@@ -1139,10 +1125,7 @@ func (s *almaSide) set(v string) (err error) {
 		}
 		// an image generation model of magpie's goes back to Auto too
 		if pid, _, _ := strings.Cut(almaImage(m), ":"); pid == p.ID {
-			if m, err = s.settingsOf(false); err != nil {
-				return err
-			}
-			if err := s.putImage(m, ""); err != nil {
+			if err := s.putSetting("imageGen", "model", ""); err != nil {
 				return err
 			}
 		}

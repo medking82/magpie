@@ -23,13 +23,14 @@ import (
 // fakeAlma is Alma's API as its spec has it: providers and settings in
 // memory, and every write counted.
 type fakeAlma struct {
-	mu        sync.Mutex
-	providers []map[string]any
-	settings  map[string]any
-	writes    []string
-	keys      []string // the API keys sent
-	n         int
-	health    map[string]any // /api/health's answer, when not only a status
+	mu                  sync.Mutex
+	providers           []map[string]any
+	settings            map[string]any
+	beforeSettingsWrite func(map[string]any)
+	writes              []string
+	keys                []string // the API keys sent
+	n                   int
+	health              map[string]any // /api/health's answer, when not only a status
 }
 
 func (f *fakeAlma) provider(id string) map[string]any {
@@ -65,6 +66,9 @@ func (f *fakeAlma) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/settings" && r.Method == "GET":
 		reply(200, f.settings)
 	case r.URL.Path == "/api/settings" && r.Method == "PUT":
+		if f.beforeSettingsWrite != nil {
+			f.beforeSettingsWrite(f.settings)
+		}
 		// as Alma (deepMerge in its server.ts): a key left out keeps its
 		// value, so a setting is cleared by a value, never by leaving it
 		// out
@@ -150,6 +154,45 @@ func (f *fakeAlma) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(200, p)
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// Alma merges objects but replaces arrays. An edit on a second client can
+// land between looking up a model and putting the selected model back.
+func TestAlmaModelWriteKeepsConcurrentEdits(t *testing.T) {
+	syncHome(t)
+	if err := provider.Save(provider.Provider{ID: "draw", Name: "Draw", Key: "fixture", Chat: "http://127.0.0.1:1/v1", Models: []string{"gpt-image-1"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		group, key, want string
+		change           func() error
+	}{
+		{"chat", "defaultModel", "own:chat", func() error { return almaHere.setDefault("own:chat") }},
+		{"imageGen", "model", "own:draw/gpt-image-1", func() error { return almaHere.setImage("own", true) }},
+		{"memory", "embeddingModel", "", func() error { return almaHere.unsetEmbed("own") }},
+	} {
+		t.Run(tc.group, func(t *testing.T) {
+			f := startAlma(t)
+			f.settings["memory"].(map[string]any)["embeddingModel"] = "own:embed"
+			f.settings["imageGen"] = map[string]any{"model": "own:old"}
+			f.settings["agents"] = map[string]any{"profiles": []any{map[string]any{"id": "designer", "prompt": "old"}}}
+			f.settings[tc.group].(map[string]any)["other"] = "old"
+			f.beforeSettingsWrite = func(live map[string]any) {
+				live[tc.group].(map[string]any)["other"] = "new"
+				live["agents"].(map[string]any)["profiles"].([]any)[0].(map[string]any)["prompt"] = "new"
+			}
+			if err := tc.change(); err != nil {
+				t.Fatal(err)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			group := f.settings[tc.group].(map[string]any)
+			profile := f.settings["agents"].(map[string]any)["profiles"].([]any)[0].(map[string]any)
+			if group[tc.key] != tc.want || group["other"] != "new" || profile["prompt"] != "new" {
+				t.Fatalf("%s = %v, sibling = %v, prompt = %v", tc.key, group[tc.key], group["other"], profile["prompt"])
+			}
+		})
 	}
 }
 
