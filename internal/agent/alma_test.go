@@ -170,7 +170,7 @@ func TestAlmaModelWriteKeepsConcurrentEdits(t *testing.T) {
 	}{
 		{"chat", "defaultModel", "own:chat", func() error { return almaHere.setDefault("own:chat") }},
 		{"imageGen", "model", "own:draw/gpt-image-1", func() error { return almaHere.setImage("own", true) }},
-		{"memory", "embeddingModel", "", func() error { return almaHere.unsetEmbed("own") }},
+		{"memory", "embeddingModel", "", func() error { return almaHere.unsetPicks("own") }},
 	} {
 		t.Run(tc.group, func(t *testing.T) {
 			f := startAlma(t)
@@ -191,6 +191,75 @@ func TestAlmaModelWriteKeepsConcurrentEdits(t *testing.T) {
 			profile := f.settings["agents"].(map[string]any)["profiles"].([]any)[0].(map[string]any)
 			if group[tc.key] != tc.want || group["other"] != "new" || profile["prompt"] != "new" {
 				t.Fatalf("%s = %v, sibling = %v, prompt = %v", tc.key, group[tc.key], group["other"], profile["prompt"])
+			}
+		})
+	}
+}
+
+// Every model of magpie's picked in Alma's settings goes when its provider
+// does, in one write that leaves the rest as it was; the user's own picks,
+// and the ones on a provider that stays on, are left alone.
+func TestAlmaOffClearsItsModels(t *testing.T) {
+	syncHome(t)
+	at := func(m map[string]any, path []string) any {
+		var v any = m
+		for _, k := range path {
+			o, _ := v.(map[string]any)
+			v = o[k]
+		}
+		return v
+	}
+	settings := func(ref string) map[string]any {
+		return map[string]any{
+			"chat":        map[string]any{"defaultModel": "own:m", "skillModel": ref, "autoCompact": map[string]any{"enabled": true, "threshold": 60.0, "summaryModel": ref}},
+			"memory":      map[string]any{"enabled": true, "embeddingModel": ref, "toolModel": ref},
+			"toolModel":   map[string]any{"model": ref},
+			"visionModel": map[string]any{"enabled": true, "model": ref},
+			"agents":      map[string]any{"profiles": []any{map[string]any{"id": "designer", "model": ref}}},
+		}
+	}
+	for _, c := range []struct {
+		name, ref, want string
+		preset          bool
+	}{
+		{"magpie's own provider", "mine:ds/deepseek-chat", "", false},
+		{"another provider's models", "own:m", "own:m", false},
+		{"an id that only starts the same", "mine2:m", "mine2:m", false},
+		{"the user's preset, left on", "magpie:ds/deepseek-chat", "magpie:ds/deepseek-chat", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := startAlma(t)
+			f.settings = settings(c.ref)
+			if c.preset {
+				f.providers = append(f.providers, almaPreset(true, "ds/deepseek-chat"))
+			} else {
+				f.providers = append(f.providers, map[string]any{"id": "mine", "name": "magpie", "type": "openai", "enabled": true,
+					"baseURL": gatewayV1(), "models": []any{}, "availableModels": []any{}})
+			}
+			if err := almaHere.set(""); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{"memory.embeddingModel", "memory.toolModel", "toolModel.model", "visionModel.model", "chat.skillModel", "chat.autoCompact.summaryModel"} {
+				if got := at(f.settings, strings.Split(path, ".")); got != c.want {
+					t.Errorf("%s = %v, want %q", path, got, c.want)
+				}
+			}
+			// an array, which a write would replace whole
+			if p := at(f.settings, []string{"agents", "profiles"}).([]any)[0].(map[string]any); p["model"] != c.ref {
+				t.Errorf("an agent profile's model = %v, want %q", p["model"], c.ref)
+			}
+			if at(f.settings, []string{"chat", "defaultModel"}) != "own:m" || at(f.settings, []string{"chat", "autoCompact", "threshold"}) != 60.0 ||
+				at(f.settings, []string{"visionModel", "enabled"}) != true || at(f.settings, []string{"memory", "enabled"}) != true {
+				t.Errorf("other settings changed: %v", f.settings)
+			}
+			writes := 0
+			for _, w := range f.takeWrites() {
+				if w == "PUT /api/settings" {
+					writes++
+				}
+			}
+			if want := map[bool]int{true: 1}[c.want == ""]; writes != want {
+				t.Errorf("%d settings writes, want %d", writes, want)
 			}
 		})
 	}

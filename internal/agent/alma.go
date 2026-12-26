@@ -1038,27 +1038,57 @@ func (s *almaSide) setImage(pid string, fill bool) error {
 	return s.putSetting("imageGen", "model", want)
 }
 
-// almaEmbed is Alma's memory embedding model, "" for Alma's own.
-func almaEmbed(s map[string]any) string {
-	mem, _ := s["memory"].(map[string]any)
-	v, _ := mem["embeddingModel"].(string)
-	return v
+// almaPicks are the settings beside the default and the image model where
+// Alma keeps a model picked as "<providerId>:<model>": what reads each
+// takes "" as none picked, and goes by Alma's own choice. A model of an
+// agent profile isn't here: profiles are an array, which Alma's merge
+// replaces whole (putSetting).
+var almaPicks = [][]string{
+	{"memory", "embeddingModel"},
+	{"memory", "toolModel"},
+	{"toolModel", "model"},
+	{"visionModel", "model"},
+	{"chat", "skillModel"},
+	{"chat", "autoCompact", "summaryModel"},
 }
 
-// almaUnsetEmbed puts Alma's memory embedding model back to its own when
-// it is one of provider pid's, the rest of the settings as they were.
-// "" is how Alma's own picker says its default (saveEmbeddingModel); a
-// key left out of the PUT keeps its value there. With the provider gone
-// or off, Alma would send the model's id to another provider of its own.
-func (s *almaSide) unsetEmbed(pid string) error {
+// unsetPicks clears each of almaPicks that is one of provider pid's, in
+// one write of those alone, the rest of the settings as they were. A key
+// left out of the PUT keeps its value there, so "" is sent. With the
+// provider gone or off, Alma would send an embedding model's id to another
+// provider of its own, and its tool model, which names chats and picks
+// memories, would be one it can't reach.
+func (s *almaSide) unsetPicks(pid string) error {
 	m, err := s.settingsOf(false)
 	if err != nil {
 		return err
 	}
-	if p, _, _ := strings.Cut(almaEmbed(m), ":"); p != pid {
+	put := map[string]any{}
+	for _, path := range almaPicks {
+		group, last := path[:len(path)-1], path[len(path)-1]
+		at := m
+		for _, k := range group {
+			at, _ = at[k].(map[string]any)
+		}
+		v, _ := at[last].(string)
+		if p, _, ok := strings.Cut(v, ":"); !ok || p != pid {
+			continue
+		}
+		to := put
+		for _, k := range group {
+			next, ok := to[k].(map[string]any)
+			if !ok {
+				next = map[string]any{}
+				to[k] = next
+			}
+			to = next
+		}
+		to[last] = ""
+	}
+	if len(put) == 0 {
 		return nil
 	}
-	return s.putSetting("memory", "embeddingModel", "")
+	return s.do("PUT", "/api/settings", put, nil)
 }
 
 // get is Alma's default model, one of magpie's as magpie/<model>. With
@@ -1132,8 +1162,8 @@ func (s *almaSide) set(v string) (err error) {
 		if !almaMade(p) {
 			// the user's own Magpie in Alma (its preset, set up there
 			// first): Alma no longer starts on it, and it stays, as it
-			// was before magpie used it, with an embedding model on it
-			// left as the user picked it while it stays on; off the
+			// was before magpie used it, with the models on it (almaPicks)
+			// left as the user picked them while it stays on; off the
 			// proxy magpie put it behind, not off one the user did
 			if stashShared()[s.skey(almaThrough)] != "" {
 				if err := s.through(""); err != nil {
@@ -1141,7 +1171,7 @@ func (s *almaSide) set(v string) (err error) {
 				}
 			}
 			if stashShared()[s.skey(almaWasOff)] == p.ID {
-				if err := s.unsetEmbed(p.ID); err != nil {
+				if err := s.unsetPicks(p.ID); err != nil {
 					return err
 				}
 				if err := s.do("PUT", "/api/providers/"+p.ID, map[string]any{"enabled": false}, nil); err != nil {
@@ -1151,8 +1181,8 @@ func (s *almaSide) set(v string) (err error) {
 			}
 			return nil
 		}
-		// a memory embedding model of magpie's goes back to Alma's own
-		if err := s.unsetEmbed(p.ID); err != nil {
+		// magpie's models picked elsewhere in Alma's settings go with it
+		if err := s.unsetPicks(p.ID); err != nil {
 			return err
 		}
 		if err := s.do("DELETE", "/api/providers/"+p.ID, nil, nil); err != nil {
