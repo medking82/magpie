@@ -201,7 +201,13 @@ func (s *Server) memoryMCPCall(r *http.Request, m mcpMessage) (any, map[string]a
 		}
 		switch p.Name {
 		case memorySearchTool:
-			said, err = memorySearch(c, a)
+			said, found, err := memorySearch(c, a)
+			if err != nil {
+				return toolResult(err.Error(), true), nil
+			}
+			res := toolResult(said, false)
+			res["structuredContent"] = found
+			return res, nil
 		case memorySaveTool:
 			said, err = memorySave(c, a)
 		case memoryForgetTool:
@@ -570,10 +576,26 @@ func memoryNoProject() error {
 	return searchMCPError("there is no project here: the folder you work in isn't known to the memory server. Use scope global, or work in a project folder")
 }
 
-func memorySearch(c memoryCaller, a memoryArgs) (string, error) {
+// memoryFound is a search's answer as rows: every memory found, its line
+// whole, and what the text says after them. The text is all in it, since
+// Codex gives its model structuredContent alone when it is there; and none
+// found is an empty list, which a program (Alma's memory source) would
+// otherwise read as a memory saying so.
+type memoryFound struct {
+	Memories []memoryRow `json:"memories"`
+	Note     string      `json:"note"`
+}
+
+type memoryRow struct {
+	ID      string `json:"id"`
+	Content string `json:"content"`
+}
+
+func memorySearch(c memoryCaller, a memoryArgs) (string, memoryFound, error) {
+	found := memoryFound{Memories: []memoryRow{}}
 	scopes, err := c.scopes(a.Scope)
 	if err != nil {
-		return "", err
+		return "", found, err
 	}
 	q := memory.Query{Text: a.Query, Scopes: scopes, Tags: a.Tags, Limit: min(max(int(a.Limit), 0), 50)}
 	if q.Limit == 0 {
@@ -581,27 +603,32 @@ func memorySearch(c memoryCaller, a memoryArgs) (string, error) {
 	}
 	if k := strings.ToLower(strings.TrimSpace(a.Kind)); k != "" {
 		if !slices.Contains(memory.Kinds, k) {
-			return "", fmt.Errorf("kind %q isn't one of %s", a.Kind, memoryKinds)
+			return "", found, fmt.Errorf("kind %q isn't one of %s", a.Kind, memoryKinds)
 		}
 		q.Kinds = []string{k}
 	}
 	hits, err := memory.Search(q)
 	if err != nil {
-		return "", fmt.Errorf("memory can't be read now: %v", err)
+		return "", found, fmt.Errorf("memory can't be read now: %v", err)
 	}
+	found.Note = c.whereSaid(scopes)
 	if len(hits) == 0 {
 		if strings.TrimSpace(a.Query) == "" {
-			return "Nothing is remembered here yet. " + c.whereSaid(scopes), nil
+			found.Note = "Nothing is remembered here yet. " + found.Note
+		} else {
+			found.Note = "Nothing remembered matches " + quotedQuery(a.Query) + ". " + found.Note
 		}
-		return "Nothing remembered matches " + quotedQuery(a.Query) + ". " + c.whereSaid(scopes), nil
+		return found.Note, found, nil
 	}
 	var b strings.Builder
 	for _, h := range hits {
-		b.WriteString(memoryLine(h.Memory, c))
+		l := memoryLine(h.Memory, c)
+		found.Memories = append(found.Memories, memoryRow{ID: h.Memory.ID, Content: l})
+		b.WriteString(l)
 		b.WriteString("\n")
 	}
-	b.WriteString(c.whereSaid(scopes))
-	return b.String(), nil
+	b.WriteString(found.Note)
+	return b.String(), found, nil
 }
 
 // memoryLine is one memory as an agent reads it: its id, kind, where it

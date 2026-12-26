@@ -656,6 +656,54 @@ func TestMemorySavePointsProjectRulesToItsFiles(t *testing.T) {
 	}
 }
 
+// A search answers its memories as rows beside the text, none as an empty
+// list: Alma's memory source took "Nothing remembered matches …" for a
+// memory, and several found for one. What the text says is all in the
+// rows' side too, since Codex gives its model that alone.
+func TestMemorySearchStructured(t *testing.T) {
+	fresh(t)
+	for _, text := range []string{"Release on Tuesdays", "Release notes in English"} {
+		if _, _, err := memory.Save(memory.Input{Text: ptr(text), Kind: ptr(memory.Rule), Scope: ptr(memory.Global), Why: ptr("asked for")}, memory.FromUser, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := lanGuard(New().Handler())
+	for args, want := range map[string]int{`{"query":"release"}`: 2, `{"query":"release","limit":1}`: 1, `{"query":"zebra"}`: 0} {
+		w := mcpPostTo(h, MemoryMCPPath, "127.0.0.1:50000", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory_search","arguments":`+args+`}}`, "Accept", "application/json")
+		var res struct {
+			Result struct {
+				Content    []struct{ Text string } `json:"content"`
+				Structured struct {
+					Memories []struct{ ID, Content string } `json:"memories"`
+					Note     string                         `json:"note"`
+				} `json:"structuredContent"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || len(res.Result.Content) != 1 {
+			t.Fatalf("%s: %v %s", args, err, w.Body.String())
+		}
+		got, text := res.Result.Structured, res.Result.Content[0].Text
+		if got.Memories == nil || len(got.Memories) != want {
+			t.Fatalf("%s: %d memories, want %d: %s", args, len(got.Memories), want, w.Body.String())
+		}
+		said := ""
+		for _, m := range got.Memories {
+			if m.ID == "" || !strings.Contains(m.Content, "["+m.ID+"] rule, everywhere") || !strings.Contains(m.Content, "(why: asked for)") {
+				t.Errorf("%s: a memory without all its text has: %+v", args, m)
+			}
+			said += m.Content + "\n"
+		}
+		if said+got.Note != text {
+			t.Errorf("%s: rows and text differ:\n%s\n%s", args, said+got.Note, text)
+		}
+	}
+	// an error is one still, with no rows
+	w := mcpPostTo(h, MemoryMCPPath, "127.0.0.1:50000", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory_search","arguments":{"query":"release","kind":"nope"}}}`, "Accept", "application/json")
+	if s := w.Body.String(); !strings.Contains(s, `"isError":true`) || strings.Contains(s, "structuredContent") {
+		t.Errorf("a bad kind: %s", s)
+	}
+}
+
 // A memory the user wrote in several lines reaches an agent in them, the
 // lines after the first indented under it, so the next memory listed is
 // still told apart (_meouwu on X: the line breaks were run together).

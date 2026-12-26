@@ -149,6 +149,12 @@ still judges by `fromBrowser`.
   `(looked in: …)`. `memory_context` says who the caller is taken for,
   the project, and how each was found, as text and `structuredContent`
   (`TestMemoryMCPProjectArgumentAndContext`).
+- `memory_search` also answers as `structuredContent`: `memories`, a row of
+  `id` and `content` (the memory's whole line) each, empty when none
+  matches, and `note`, what the text says after them. A program that takes
+  a tool's bare text for a memory (Alma's memory source) reads the rows
+  instead; nothing is in the text alone, as Codex gives its model only the
+  structured answer (`TestMemorySearchStructured`).
 - A save through MCP is active at once, origin `agent`.
 - A project's rules go to the project's files: `memory_save`'s description
   says a project's rule, convention or fact belongs in its instruction
