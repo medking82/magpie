@@ -650,6 +650,10 @@ func cached(want string) []byte {
 // to go.
 func keepDamaged(data []byte) { keepAside(data, "server-damaged", 3) }
 
+// displacedKept is how many copies of each side a sync keeps of what it
+// replaced: every conflict writes one, and a setup is megabytes.
+const displacedKept = 10
+
 // keepAside writes data under the sync folder as <time>-<tag>, keeping the
 // newest n so tagged.
 func keepAside(data []byte, tag string, n int) error {
@@ -1307,18 +1311,15 @@ func syncOnce(ctx context.Context, c Config, st *state) error {
 	}
 	var saved string
 	if len(here)+len(there) > 0 {
-		dir := path("sync")
-		os.MkdirAll(dir, 0o700)
-		stamp := time.Now().Format("2006-01-02-150405")
 		if len(here) > 0 {
 			if b, err := backup.Seal(local, c.Passphrase); err == nil {
-				edit.WriteAtomic(filepath.Join(dir, stamp+"-this-computer"+backup.Ext), b)
+				keepAside(b, "this-computer", displacedKept)
 			}
 		}
 		if len(there) > 0 {
-			edit.WriteAtomic(filepath.Join(dir, stamp+"-server"+backup.Ext), data)
+			keepAside(data, "server", displacedKept)
 		}
-		saved = dir
+		saved = path("sync")
 	}
 	for _, p := range bringIn {
 		if p == "agents" {

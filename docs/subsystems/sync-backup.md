@@ -129,6 +129,8 @@ the remote setup and keeps displaced local parts in its sync folder.
 Subsequent syncs compare each part with the hashes from the previous sync:
 local-only changes go up, remote-only changes come down, and a part changed
 on both sides keeps the newer version while retaining the replaced copy.
+The sync folder keeps the newest 10 replaced setups of each side
+(`displacedKept`); older ones are deleted when the next is written.
 A conditional write refused because another computer committed in between
 is retried through this same merge.
 
